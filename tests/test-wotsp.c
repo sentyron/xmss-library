@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Max Fillinger
@@ -100,9 +100,9 @@ static bool test_pubkey_gen_sha256(void)
         return false;
     }
 
-    wotsp_gen_public_key(context, &public_key, &secret_seed, &public_seed, 0);
+    bool success = XMSS_OKAY == wotsp_gen_public_key(context, &public_key, &secret_seed, &public_seed, 0);
 
-    bool success = memcmp(expected_public_key, &public_key, sizeof(WotspPublicKey)) == 0;
+    success &= memcmp(expected_public_key, &public_key, sizeof(WotspPublicKey)) == 0;
     printf("Public WOTS+ key generation test for SHA256 %s.\n", success ? "succeeded" : "failed");
 
     return success;
@@ -289,9 +289,9 @@ static bool test_pubkey_gen_shake256_256(void)
     }
 
     WotspPublicKey public_key;
-    wotsp_gen_public_key(context, &public_key, &secret_seed, &public_seed, 0);
+    bool success = XMSS_OKAY == wotsp_gen_public_key(context, &public_key, &secret_seed, &public_seed, 0);
 
-    bool success = memcmp(expected_public_key, &public_key, sizeof(WotspPublicKey)) == 0;
+    success &= memcmp(expected_public_key, &public_key, sizeof(WotspPublicKey)) == 0;
     printf("Public WOTS+ key generation test for SHAKE256_256 %s.\n", success ? "succeeded" : "failed");
 
     return success;

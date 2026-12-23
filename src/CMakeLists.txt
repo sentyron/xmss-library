@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+# SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
 # SPDX-License-Identifier: MIT
 
 if(XMSS_ENABLE_SHA256)
@@ -28,6 +28,7 @@ if(XMSS_ENABLE_HASH_ABSTRACTION)
 endif()
 list(APPEND SOURCES
     errors.c
+    libc.c
     rand_hash.c
     xmss_hashes.c
     xmss_ltree.c
@@ -53,6 +54,10 @@ target_link_libraries(sources_sanity
     PRIVATE xmss_headers
     PRIVATE config
 )
+
+if(XMSS_ENABLE_FREESTANDING)
+    add_subdirectory(freestanding)
+endif()
 
 if(BUILD_SHARED_LIBS)
     # These are used when building a Windows DLL; they are no-ops for other platforms.
@@ -84,4 +89,13 @@ target_link_libraries(xmss
     PRIVATE config
     PUBLIC ${XMSS_HASH_OVERRIDE_LINK_LIBRARIES}
 )
+if (XMSS_ENABLE_FREESTANDING)
+    target_link_libraries(xmss PRIVATE freestanding)
+    add_custom_command(TARGET xmss POST_BUILD
+        COMMAND "${CMAKE_NM}" -uD "$<TARGET_FILE:xmss>" | grep -v "^ *w " || true
+        COMMAND ! "${CMAKE_NM}" -uD "$<TARGET_FILE:xmss>" | grep -v "^ *w " | grep -q .
+        COMMENT "Verifying zero undefined non-weak dynamic symbols..."
+        VERBATIM
+    )
+endif()
 install(TARGETS xmss)

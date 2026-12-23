@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Frans van Dorsselaer
@@ -142,9 +142,9 @@
  *
  * @see prototype_F
  */
-static inline void xmss_F(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const native_digest, const Input_F *const input)
+static inline XmssError xmss_F(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const native_digest, const Input_F *const input)
 {
-    (hash_functions->F)(native_digest, input);
+    return (hash_functions->F)(native_digest, input);
 }
 
 /**
@@ -153,9 +153,9 @@ static inline void xmss_F(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const nat
  *
  * @see prototype_H
  */
-static inline void xmss_H(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const native_digest, const Input_H *const input)
+static inline XmssError xmss_H(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const native_digest, const Input_H *const input)
 {
-    (hash_functions->H)(native_digest, input);
+    return (hash_functions->H)(native_digest, input);
 }
 
 /**
@@ -164,9 +164,9 @@ static inline void xmss_H(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const nat
  *
  * @see prototype_H_msg_init
  */
-static inline void xmss_H_msg_init(HASH_FUNCTIONS_PARAMETER XmssHMsgCtx *const ctx, const Input_H_msg *const input)
+static inline XmssError xmss_H_msg_init(HASH_FUNCTIONS_PARAMETER XmssHMsgCtx *const ctx, const Input_H_msg *const input)
 {
-    (hash_functions->H_msg_init)(ctx, input);
+    return (hash_functions->H_msg_init)(ctx, input);
 }
 
 /**
@@ -175,10 +175,10 @@ static inline void xmss_H_msg_init(HASH_FUNCTIONS_PARAMETER XmssHMsgCtx *const c
  *
  * @see prototype_H_msg_update
  */
-static inline void xmss_H_msg_update(HASH_FUNCTIONS_PARAMETER XmssHMsgCtx *const ctx, const uint8_t *const part,
-    const size_t part_length, const uint8_t *volatile *const part_verify)
+static inline XmssError xmss_H_msg_update(HASH_FUNCTIONS_PARAMETER XmssHMsgCtx *const ctx, const uint8_t *const part,
+    const size_t part_length, const uint8_t *volatile *const part_verify, volatile size_t * bytes_processed)
 {
-    (hash_functions->H_msg_update)(ctx, part, part_length, part_verify);
+    return (hash_functions->H_msg_update)(ctx, part, part_length, part_verify, bytes_processed);
 }
 
 /**
@@ -187,10 +187,10 @@ static inline void xmss_H_msg_update(HASH_FUNCTIONS_PARAMETER XmssHMsgCtx *const
  *
  * @see prototype_H_msg_finalize
  */
-static inline void xmss_H_msg_finalize(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const native_digest,
+static inline XmssError xmss_H_msg_finalize(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const native_digest,
     XmssHMsgCtx *const ctx)
 {
-    (hash_functions->H_msg_finalize)(native_digest, ctx);
+    return (hash_functions->H_msg_finalize)(native_digest, ctx);
 }
 
 /**
@@ -199,10 +199,10 @@ static inline void xmss_H_msg_finalize(HASH_FUNCTIONS_PARAMETER XmssNativeValue2
  *
  * @see prototype_PRF
  */
-static inline void xmss_PRF(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const native_digest,
+static inline XmssError xmss_PRF(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const native_digest,
     const Input_PRF *const input)
 {
-    (hash_functions->PRF)(native_digest, input);
+    return (hash_functions->PRF)(native_digest, input);
 }
 
 #if XMSS_ENABLE_SIGNING
@@ -213,10 +213,10 @@ static inline void xmss_PRF(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const n
  *
  * @see prototype_PRFkeygen
  */
-static inline void xmss_PRFkeygen(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const native_digest,
+static inline XmssError xmss_PRFkeygen(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const native_digest,
     const Input_PRFkeygen *const input)
 {
-    (hash_functions->PRFkeygen)(native_digest, input);
+    return (hash_functions->PRFkeygen)(native_digest, input);
 }
 
 /**
@@ -225,10 +225,10 @@ static inline void xmss_PRFkeygen(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *c
  *
  * @see prototype_PRFindex
  */
-static inline void xmss_PRFindex(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const native_digest,
+static inline XmssError xmss_PRFindex(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const native_digest,
     const Input_PRFindex *const input)
 {
-    (hash_functions->PRFindex)(native_digest, input);
+    return (hash_functions->PRFindex)(native_digest, input);
 }
 
 /**
@@ -237,10 +237,10 @@ static inline void xmss_PRFindex(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *co
  *
  * @see prototype_digest
  */
-static inline void xmss_digest(HASH_FUNCTIONS_PARAMETER XmssValue256 *const digest, const uint8_t *const message,
+static inline XmssError xmss_digest(HASH_FUNCTIONS_PARAMETER XmssValue256 *const digest, const uint8_t *const message,
     const size_t message_length)
 {
-    (hash_functions->digest)(digest, message, message_length);
+    return (hash_functions->digest)(digest, message, message_length);
 }
 
 /**
@@ -249,10 +249,10 @@ static inline void xmss_digest(HASH_FUNCTIONS_PARAMETER XmssValue256 *const dige
  *
  * @see prototype_native_digest
  */
-static inline void xmss_native_digest(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const native_digest,
+static inline XmssError xmss_native_digest(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const native_digest,
     const uint32_t *const words, const size_t word_count)
 {
-    (hash_functions->native_digest)(native_digest, words, word_count);
+    return (hash_functions->native_digest)(native_digest, words, word_count);
 }
 
 #endif /* XMSS_ENABLE_SIGNING */

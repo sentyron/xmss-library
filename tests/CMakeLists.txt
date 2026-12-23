@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+# SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
 # SPDX-License-Identifier: MIT
 
 set(CMAKE_FOLDER tests)
@@ -6,6 +6,9 @@ set(CMAKE_FOLDER tests)
 # All our try_compile() checks use the exact same compile options as the library itself.
 get_directory_property(ACCUMULATED_COMPILE_OPTIONS COMPILE_OPTIONS)
 get_directory_property(ACCUMULATED_LINK_OPTIONS LINK_OPTIONS)
+# We need to remove any generator expressions, as they don't work for try_compile
+list(FILTER ACCUMULATED_COMPILE_OPTIONS EXCLUDE REGEX "\\$<")
+list(FILTER ACCUMULATED_LINK_OPTIONS EXCLUDE REGEX "\\$<")
 
 include_directories(
     ../include
@@ -146,6 +149,8 @@ if(XMSS_ENABLE_SIGNING)
     add_executable(test-xmss_context_initialize test-xmss_context_initialize.c ${XMSS_HASH_OVERRIDE_SOURCES})
     add_test(NAME "xmss_context_initialize" COMMAND test-xmss_context_initialize)
 
+    # NOTE: WORKING_DIRECTORY is required for Windows to find xmss.dll (if needed)
+
     add_executable(test-xmss_generate_private_key test-xmss_generate_private_key.c ${XMSS_HASH_OVERRIDE_SOURCES})
     target_link_libraries(test-xmss_generate_private_key xmss)
     add_test(NAME "xmss_generate_private_key"
@@ -182,3 +187,22 @@ add_test(NAME "Library completeness"
     COMMAND test-completeness
     WORKING_DIRECTORY $<TARGET_FILE_DIR:xmss>
 )
+
+if(XMSS_ENABLE_FREESTANDING)
+    add_executable(test-init_stack_guard test-init_stack_guard.c)
+    add_test(NAME "Stack guard initialization" COMMAND test-init_stack_guard)
+
+    add_executable(test-stack_guard_entropy test-stack_guard_entropy.c)
+    target_link_libraries(test-stack_guard_entropy xmss)
+    add_test(NAME "Stack guard entropy"
+        # This test is skipped (return code 77), if it turns out that for this platform the stack guard randomization is automatic. 
+        COMMAND sh -c "\
+            if \"${CMAKE_NM}\" -uD \"$<TARGET_FILE:xmss>\" | grep -q xmss_stack_guard_entropy; then \
+                $<TARGET_FILE:test-stack_guard_entropy>; \
+            else \
+                exit 77; \
+            fi"
+    )
+    # 77 is the most common exit code used to indicate "SKIPPED" (e.g., automake uses it)
+    set_tests_properties("Stack guard entropy" PROPERTIES SKIP_RETURN_CODE 77)
+endif()

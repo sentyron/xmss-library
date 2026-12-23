@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Frans van Dorsselaer
@@ -40,9 +40,9 @@
  * @details
  * This is the specialization for the SHA-256 algorithm using the generic interface.
  */
-static inline void sha256_F(XmssNativeValue256 *const native_digest, const Input_F *const input)
+static inline XmssError sha256_F(XmssNativeValue256 *const native_digest, const Input_F *const input)
 {
-    generic_F(xmss_sha256_init, xmss_sha256_update, xmss_sha256_finalize, native_digest, input);
+    return generic_F(xmss_sha256_init, xmss_sha256_update, xmss_sha256_finalize, native_digest, input);
 }
 
 /**
@@ -52,9 +52,9 @@ static inline void sha256_F(XmssNativeValue256 *const native_digest, const Input
  * @details
  * This is the specialization for the SHA-256 algorithm using the generic interface.
  */
-static inline void sha256_H(XmssNativeValue256 *const native_digest, const Input_H *const input)
+static inline XmssError sha256_H(XmssNativeValue256 *const native_digest, const Input_H *const input)
 {
-    generic_H(xmss_sha256_init, xmss_sha256_update, xmss_sha256_finalize, native_digest, input);
+    return generic_H(xmss_sha256_init, xmss_sha256_update, xmss_sha256_finalize, native_digest, input);
 }
 
 /**
@@ -64,9 +64,9 @@ static inline void sha256_H(XmssNativeValue256 *const native_digest, const Input
  * @details
  * This is the specialization for the SHA-256 algorithm using the generic interface.
  */
-static inline void sha256_H_msg_init(XmssHMsgCtx *const ctx, const Input_H_msg *const input)
+static inline XmssError sha256_H_msg_init(XmssHMsgCtx *const ctx, const Input_H_msg *const input)
 {
-    generic_H_msg_init(xmss_sha256_init, xmss_sha256_update, ctx, input);
+    return generic_H_msg_init(xmss_sha256_init, xmss_sha256_update, ctx, input);
 }
 
 /**
@@ -76,10 +76,10 @@ static inline void sha256_H_msg_init(XmssHMsgCtx *const ctx, const Input_H_msg *
  * @details
  * This is the specialization for the SHA-256 algorithm using the generic interface.
  */
-static inline void sha256_H_msg_update(XmssHMsgCtx *const ctx, const uint8_t *const part, const size_t part_length,
-    const uint8_t *volatile *const part_verify)
+static inline XmssError sha256_H_msg_update(XmssHMsgCtx *const ctx, const uint8_t *const part, const size_t part_length,
+    const uint8_t *volatile *const part_verify, volatile size_t *const bytes_processed)
 {
-    generic_H_msg_update(xmss_sha256_update, ctx, part, part_length, part_verify);
+    return generic_H_msg_update(xmss_sha256_update, ctx, part, part_length, part_verify, bytes_processed);
 }
 
 /**
@@ -89,9 +89,9 @@ static inline void sha256_H_msg_update(XmssHMsgCtx *const ctx, const uint8_t *co
  * @details
  * This is the specialization for the SHA-256 algorithm using the generic interface.
  */
-static inline void sha256_H_msg_finalize(XmssNativeValue256 *const native_digest, XmssHMsgCtx *const ctx)
+static inline XmssError sha256_H_msg_finalize(XmssNativeValue256 *const native_digest, XmssHMsgCtx *const ctx)
 {
-    generic_H_msg_finalize(xmss_sha256_finalize, native_digest, ctx);
+    return generic_H_msg_finalize(xmss_sha256_finalize, native_digest, ctx);
 }
 
 /**
@@ -101,9 +101,9 @@ static inline void sha256_H_msg_finalize(XmssNativeValue256 *const native_digest
  * @details
  * This is the specialization for the SHA-256 algorithm using the generic interface.
  */
-static inline void sha256_PRF(XmssNativeValue256 *const native_digest, const Input_PRF *const input)
+static inline XmssError sha256_PRF(XmssNativeValue256 *const native_digest, const Input_PRF *const input)
 {
-    generic_PRF(xmss_sha256_init, xmss_sha256_update, xmss_sha256_finalize, native_digest, input);
+    return generic_PRF(xmss_sha256_init, xmss_sha256_update, xmss_sha256_finalize, native_digest, input);
 }
 
 #if XMSS_ENABLE_SIGNING
@@ -115,9 +115,9 @@ static inline void sha256_PRF(XmssNativeValue256 *const native_digest, const Inp
  * @details
  * This is the specialization for the SHA-256 algorithm using the generic interface.
  */
-static inline void sha256_PRFkeygen(XmssNativeValue256 *const native_digest, const Input_PRFkeygen *const input)
+static inline XmssError sha256_PRFkeygen(XmssNativeValue256 *const native_digest, const Input_PRFkeygen *const input)
 {
-    generic_PRFkeygen(xmss_sha256_init, xmss_sha256_update, xmss_sha256_finalize, native_digest, input);
+    return generic_PRFkeygen(xmss_sha256_init, xmss_sha256_update, xmss_sha256_finalize, native_digest, input);
 }
 
 /**
@@ -127,9 +127,9 @@ static inline void sha256_PRFkeygen(XmssNativeValue256 *const native_digest, con
  * @details
  * This is the specialization for the SHA-256 algorithm using the generic interface.
  */
-static inline void sha256_PRFindex(XmssNativeValue256 *const native_digest, const Input_PRFindex *const input)
+static inline XmssError sha256_PRFindex(XmssNativeValue256 *const native_digest, const Input_PRFindex *const input)
 {
-    generic_PRFindex(xmss_sha256_init, xmss_sha256_update, xmss_sha256_finalize, native_digest, input);
+    return generic_PRFindex(xmss_sha256_init, xmss_sha256_update, xmss_sha256_finalize, native_digest, input);
 }
 
 /**
@@ -141,9 +141,9 @@ static inline void sha256_PRFindex(XmssNativeValue256 *const native_digest, cons
  *
  * This function implements the SHA-256($M$) function as defined by NIST FIPS 180-4, Section 6.2.
  */
-static inline void sha256_digest(XmssValue256 *const digest, const uint8_t *const message, const size_t message_length)
+static inline XmssError sha256_digest(XmssValue256 *const digest, const uint8_t *const message, const size_t message_length)
 {
-    generic_digest(xmss_sha256_init, xmss_sha256_update, xmss_sha256_finalize, digest, message, message_length);
+    return generic_digest(xmss_sha256_init, xmss_sha256_update, xmss_sha256_finalize, digest, message, message_length);
 }
 
 /**
@@ -153,10 +153,10 @@ static inline void sha256_digest(XmssValue256 *const digest, const uint8_t *cons
  * @details
  * This is the specialization for the SHA-256 algorithm using the generic interface.
  */
-static inline void sha256_native_digest(XmssNativeValue256 *const native_digest, const uint32_t *const words,
+static inline XmssError sha256_native_digest(XmssNativeValue256 *const native_digest, const uint32_t *const words,
     const size_t word_count)
 {
-    generic_native_digest(xmss_sha256_init, xmss_sha256_update, xmss_sha256_finalize, native_digest, words, word_count);
+    return generic_native_digest(xmss_sha256_init, xmss_sha256_update, xmss_sha256_finalize, native_digest, words, word_count);
 }
 
 #endif /* XMSS_ENABLE_SIGNING */

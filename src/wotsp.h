@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Max Fillinger
@@ -66,20 +66,26 @@ typedef struct WotspSignature {
  *  - instead of SEED and ADRS, pass an Input_PRF struct pre-filled with these values, because most of it does not
  *    change between chain calls within one public key generation, signing or verification process.
  *
- * @param[in]     hash_functions    The hash functions to use.
- * @param[out]    output        Output.
- * @param[in,out] input_prf     Input_PRF struct filled with the PRF seed and ADRS.
- *                              At the end of this function, the values of the hash_address and keyAndMask fields in
- *                              ADRS are unspecified. The Input_PRF can still be used for further calls to chain(),
- *                              since it initializes those fields to the correct values.
- * @param[in]     input         Input. (Corresponds to X in Algorithm 2.)
- * @param[in]     start_index   Starting index for the chain. (Corresponds to i in Algorithm 2.)
- * @param[in]     num_steps     Number of chain steps to perform. (Corresponds to s in Algorithm 2.)
+ * @warning For fault detection, the caller must check both the return value and *chain_steps.
  *
- * @returns the number of chain steps performed, used for detecting faults. Must equal num_steps.
+ * @param[in]     hash_functions  The hash functions to use.
+ * @param[out]    output          Output.
+ * @param[out]    chain_steps     Number of chain steps performed, for fault detection.
+ *                                Must be equal to num_steps when the function returns.
+ * @param[in,out] input_prf       Input_PRF struct filled with the PRF seed and ADRS.
+ *                                At the end of this function, the values of the hash_address and keyAndMask fields in
+ *                                ADRS are unspecified. The Input_PRF can still be used for further calls to chain(),
+ *                                since it initializes those fields to the correct values.
+ * @param[in]     input           Input. (Corresponds to X in Algorithm 2.)
+ * @param[in]     start_index     Starting index for the chain. (Corresponds to i in Algorithm 2.)
+ * @param[in]     num_steps       Number of chain steps to perform. (Corresponds to s in Algorithm 2.)
+ *
+ * @retval XMSS_OKAY                Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
 LIBXMSS_STATIC
-uint_fast8_t chain(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *output, Input_PRF *input_prf,
+XmssError chain(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *output, volatile uint_fast8_t *chain_steps, Input_PRF *input_prf,
     const XmssNativeValue256 *input, uint32_t start_index, uint_fast8_t num_steps);
 
 #endif /* !XMSS_WOTSP_H_INCLUDED */

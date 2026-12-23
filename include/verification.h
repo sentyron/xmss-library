@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2022 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2022-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Thomas Schaap
@@ -85,8 +85,12 @@ XmssError xmss_verification_update(XmssVerificationContext *context, const uint8
  * verify that the two copies of the pointer value match, such that a single pointer manipulation cannot be used by an
  * attacker to spoof the public key.
  *
- * @param[out]  context     The context for the signature verification.
- * @param[in]   public_key  The public key to verify the signature against. This is used to mitigate fault injection.
+ * @param[out]  context         The context for the signature verification.
+ * @param[in]   public_key      The public key to verify the signature against. This is used to mitigate fault
+                                injection.
+ * @param[in]   message_length  The total message length. This is used to mitigate fault injection, and aims to protect
+ *                              against bypassing chunks in the verification process.
+ *
  * @retval #XMSS_OKAY   The signature is valid.
  * @retval #XMSS_ERR_NULL_POINTER       A NULL pointer was passed.
  * @retval #XMSS_ERR_BAD_CONTEXT        `context` was not initialized correctly.
@@ -95,6 +99,18 @@ XmssError xmss_verification_update(XmssVerificationContext *context, const uint8
  *                                      to xmss_verification_init().
  *                                      (Note that bit errors can also cause different errors or segfaults.)
  */
-XmssError xmss_verification_check(XmssVerificationContext *context, const XmssPublicKey *public_key);
+XmssError xmss_verification_check(XmssVerificationContext *context, const XmssPublicKey *public_key,
+    size_t message_length);
+
+/**
+ * @brief
+ * Obtain the leaf index of a signature.
+ *
+ * @param[out]  leaf_index  The leaf index in `signature` (using native endianness).
+ * @param[in]   signature   The signature to query.
+ * @retval #XMSS_OKAY                   The `leaf_index` was extracted successfully.
+ * @retval #XMSS_ERR_NULL_POINTER       A NULL pointer was passed.
+ */
+XmssError xmss_leaf_index_of_signature(uint32_t *leaf_index, const XmssSignature *signature);
 
 #endif /* !XMSS_VERIFICATION_H_INCLUDED */

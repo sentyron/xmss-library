@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Max Fillinger
@@ -12,17 +12,18 @@
  */
 
 #include <stddef.h>
-#include <string.h>
 
 #include "config.h"
 
 #include "zeroize.h"
 
+#include "libc.h"
+
 /**
  * @brief
  * Volatile pointer to the standard C library memset() function.
  */
-static void * (* volatile const memset_p)(void *, int, size_t) = memset;
+static void * (* volatile const memset_p)(void *, int, size_t) = libc_memset;
 
 #if XMSS_CAN_USE_PRAGMA_OPTIMIZE
 #pragma optimize("", off)
@@ -48,7 +49,7 @@ void xmss_zeroize(void * const ptr, const size_t size)
      *
      * It is still technically allowed to optimize the function call below to
      *
-     *     if (memset_p != memset) {
+     *     if (memset_p != libc_memset) {
      *         memset_p(ptr, 0, size);
      *     }
      *

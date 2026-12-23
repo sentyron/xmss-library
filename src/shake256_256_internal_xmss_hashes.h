@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Frans van Dorsselaer
@@ -37,7 +37,7 @@
  * This is the specialization for the SHAKE256/256 algorithm using the internal interface.
  */
 LIBXMSS_STATIC
-void shake256_256_F(XmssNativeValue256 *native_digest, const Input_F *input);
+XmssError shake256_256_F(XmssNativeValue256 *native_digest, const Input_F *input);
 
 /**
  * @copydoc prototype_H
@@ -47,7 +47,7 @@ void shake256_256_F(XmssNativeValue256 *native_digest, const Input_F *input);
  * This is the specialization for the SHAKE256/256 algorithm using the internal interface.
  */
 LIBXMSS_STATIC
-void shake256_256_H(XmssNativeValue256 *native_digest, const Input_H *input);
+XmssError shake256_256_H(XmssNativeValue256 *native_digest, const Input_H *input);
 
 /**
  * @copydoc prototype_H_msg_init
@@ -57,7 +57,7 @@ void shake256_256_H(XmssNativeValue256 *native_digest, const Input_H *input);
  * This is the specialization for the SHAKE256/256 algorithm using the internal interface.
  */
 LIBXMSS_STATIC
-void shake256_256_H_msg_init(XmssHMsgCtx *ctx, const Input_H_msg *input);
+XmssError shake256_256_H_msg_init(XmssHMsgCtx *ctx, const Input_H_msg *input);
 
 /**
  * @copydoc prototype_H_msg_update
@@ -67,8 +67,8 @@ void shake256_256_H_msg_init(XmssHMsgCtx *ctx, const Input_H_msg *input);
  * This is the specialization for the SHAKE256/256 algorithm using the internal interface.
  */
 LIBXMSS_STATIC
-void shake256_256_H_msg_update(XmssHMsgCtx *ctx, const uint8_t *part, size_t part_length,
-    const uint8_t *volatile *part_verify);
+XmssError shake256_256_H_msg_update(XmssHMsgCtx *ctx, const uint8_t *part, size_t part_length,
+    const uint8_t *volatile *part_verify, volatile size_t *bytes_processed);
 
 /**
  * @copydoc prototype_H_msg_finalize
@@ -78,7 +78,7 @@ void shake256_256_H_msg_update(XmssHMsgCtx *ctx, const uint8_t *part, size_t par
  * This is the specialization for the SHAKE256/256 algorithm using the internal interface.
  */
 LIBXMSS_STATIC
-void shake256_256_H_msg_finalize(XmssNativeValue256 *native_digest, XmssHMsgCtx *ctx);
+XmssError shake256_256_H_msg_finalize(XmssNativeValue256 *native_digest, XmssHMsgCtx *ctx);
 
 /**
  * @copydoc prototype_PRF
@@ -88,7 +88,7 @@ void shake256_256_H_msg_finalize(XmssNativeValue256 *native_digest, XmssHMsgCtx 
  * This is the specialization for the SHAKE256/256 algorithm using the internal interface.
  */
 LIBXMSS_STATIC
-void shake256_256_PRF(XmssNativeValue256 *native_digest, const Input_PRF *input);
+XmssError shake256_256_PRF(XmssNativeValue256 *native_digest, const Input_PRF *input);
 
 #if XMSS_ENABLE_SIGNING
 
@@ -100,7 +100,7 @@ void shake256_256_PRF(XmssNativeValue256 *native_digest, const Input_PRF *input)
  * This is the specialization for the SHAKE256/256 algorithm using the internal interface.
  */
 LIBXMSS_STATIC
-void shake256_256_PRFkeygen(XmssNativeValue256 *native_digest, const Input_PRFkeygen *input);
+XmssError shake256_256_PRFkeygen(XmssNativeValue256 *native_digest, const Input_PRFkeygen *input);
 
 /**
  * @copydoc prototype_PRFindex
@@ -110,7 +110,7 @@ void shake256_256_PRFkeygen(XmssNativeValue256 *native_digest, const Input_PRFke
  * This is the specialization for the SHAKE256/256 algorithm using the internal interface.
  */
 LIBXMSS_STATIC
-void shake256_256_PRFindex(XmssNativeValue256 *native_digest, const Input_PRFindex *input);
+XmssError shake256_256_PRFindex(XmssNativeValue256 *native_digest, const Input_PRFindex *input);
 
 /**
  * @copydoc prototype_digest
@@ -122,7 +122,7 @@ void shake256_256_PRFindex(XmssNativeValue256 *native_digest, const Input_PRFind
  * This function implements the SHAKE256($M$, 256) function as defined by NIST FIPS 202, Section 6.2.
  */
 LIBXMSS_STATIC
-void shake256_256_digest(XmssValue256 *digest, const uint8_t *message, size_t message_length);
+XmssError shake256_256_digest(XmssValue256 *digest, const uint8_t *message, size_t message_length);
 
 /**
  * @copydoc prototype_native_digest
@@ -132,7 +132,7 @@ void shake256_256_digest(XmssValue256 *digest, const uint8_t *message, size_t me
  * This is the specialization for the SHAKE256/256 algorithm using the internal interface.
  */
 LIBXMSS_STATIC
-void shake256_256_native_digest(XmssNativeValue256 *native_digest, const uint32_t *words, size_t word_count);
+XmssError shake256_256_native_digest(XmssNativeValue256 *native_digest, const uint32_t *words, size_t word_count);
 
 #endif /* XMSS_ENABLE_SIGNING */
 

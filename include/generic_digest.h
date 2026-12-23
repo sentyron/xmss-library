@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Frans van Dorsselaer
@@ -66,28 +66,40 @@
 /**
  * @brief
  * Generic digest initialization function.
- * Returns a context for use by the update and finalize functions.
+ * Outputs a context for use by the update and finalize functions.
  * The supplier of the generic digest override has full control over the context; the returned context is treated as
  * opaque by the XMSS library.
  *
  * The library will eventually call the finalize function exactly once for this context.
  *
- * @returns An opaque context (may be NULL) for a single digest calculation.
+ * @param[out] context  Opaque pointer to an ininitalized hash context.
+ *
+ * @retval #XMSS_OKAY on success.
+ * @retval #XMSS_ERR_FAULT_DETECTED if the implementation has detected a bit error.
+ *                                  (The return value may be ignored in the signing functions which are not designed to
+ *                                  resist fault injection attacks.)
  */
-typedef void *(*XmssGenericDigestInit)(void);
+typedef XmssError (*XmssGenericDigestInit)(void **context);
 
 /**
  * @brief
  * Generic digest update function.
  * Updates the internal hash state for a single digest calculation with the additional data supplied.
  *
- * @param[in] context   An opaque context, i.e., the result of the most recent call to the initialization function on
- *                      this thread.
- * @param[in] data   The byte stream of additional data to be included in the message; may be NULL if and only if
- *                   `data_length` is zero.
- * @param[in] data_length   The number of bytes pointed to by `data`.
+ * @param[in]  context          An opaque context, i.e., the result of the most recent call to the initialization
+ *                              function on this thread.
+ * @param[in]  data             The byte stream of additional data to be included in the message; may be NULL if and
+ *                              only if `data_length` is zero.
+ * @param[in]  data_length      The number of bytes pointed to by `data`.
+ * @param[out] bytes_processed  Optional pointer where the number of bytes processed will be written.
+ *
+ * @retval #XMSS_OKAY on success.
+ * @retval #XMSS_ERR_FAULT_DETECTED if the implementation has detected a bit error.
+ *                                  (The return value may be ignored in the signing functions which are not designed to
+ *                                  resist fault injection attacks.)
  */
-typedef void (*XmssGenericDigestUpdate)(void *context, const uint8_t *data, size_t data_length);
+typedef XmssError (*XmssGenericDigestUpdate)(void *context, const uint8_t *data, size_t data_length,
+    volatile size_t *bytes_processed);
 
 /**
  * @brief
@@ -97,7 +109,12 @@ typedef void (*XmssGenericDigestUpdate)(void *context, const uint8_t *data, size
  * @param[in] context   An opaque context, i.e., the result of the most recent call to the initialization function on
  *                      this thread.
  * @param[out] digest   The output of the hash function.
+ *
+ * @retval #XMSS_OKAY on success.
+ * @retval #XMSS_ERR_FAULT_DETECTED if the implementation has detected a bit error.
+ *                                  (The return value may be ignored in the signing functions which are not designed to
+ *                                  resist fault injection attacks.)
  */
-typedef void (*XmssGenericDigestFinalize)(void *context, XmssValue256 *digest);
+typedef XmssError (*XmssGenericDigestFinalize)(void *context, XmssValue256 *digest);
 
 #endif /* !XMSS_GENERIC_DIGEST_H_INCLUDED */

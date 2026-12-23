@@ -1,4 +1,4 @@
-; SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+; SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
 ; SPDX-License-Identifier: MIT
 
 ; This file lists all exported functions in the resulting Windows DLL when compiled with
@@ -11,7 +11,8 @@ EXPORTS
     xmss_verification_check
     xmss_verification_init
     xmss_verification_update
-    
+    xmss_leaf_index_of_signature
+
     xmss_calculate_public_key_part
     xmss_context_initialize
     xmss_export_public_key
@@ -33,3 +34,7 @@ EXPORTS
     xmss_verify_public_key
     xmss_verify_private_key_stateless
     xmss_verify_private_key_stateful
+    xmss_get_parameter_set_in_private_key_stateless
+    xmss_get_parameter_set_in_public_key
+    xmss_get_parameter_set_in_exported_public_key
+    xmss_export_public_key_from_stored_keys

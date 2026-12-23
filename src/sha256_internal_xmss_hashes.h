@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Frans van Dorsselaer
@@ -26,8 +26,6 @@
 #   error "SHA-256 uses generic interface, so SHA-256 related internal headers must not be included."
 #endif
 
-#include <string.h>
-
 #include "endianness.h"
 #include "libxmss.h"
 #include "override_sha256_internal.h"
@@ -52,9 +50,13 @@
  * @param[in]   message_length   Input message length in bytes.
  * @param[in]   prefix_length    Number of bytes already processed before calling this function; must be a multiple
  *                               of the block size (64 bytes).
+ *
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
 LIBXMSS_STATIC
-void sha256_process_message_final(XmssNativeValue256 *native_digest, const uint8_t *message, size_t message_length,
+XmssError sha256_process_message_final(XmssNativeValue256 *native_digest, const uint8_t *message, size_t message_length,
     uint64_t prefix_length);
 
 /**
@@ -66,12 +68,28 @@ void sha256_process_message_final(XmssNativeValue256 *native_digest, const uint8
  *
  * @param[out] native_digest   Output of the (possibly intermediate) native hash value.
  * @param[in] input   Points to 32 uint32_t values, 2 SHA-256 blocks.
+ *
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
-static inline void sha256_2_blocks(XmssNativeValue256 *const native_digest, const uint32_t *const input)
+static XmssError sha256_2_blocks(XmssNativeValue256 *const native_digest, const uint32_t *const input)
 {
+    /* Make the return value volatile so that the compiler can't optimize it away. */
+    volatile XmssError return_value = XMSS_ERR_FAULT_DETECTED;
     *native_digest = sha256_H0;
-    xmss_sha256_process_block(native_digest, input);
-    xmss_sha256_process_block(native_digest, input + TO_WORDS(SHA256_BLOCK_SIZE));
+    return_value = xmss_sha256_process_block(native_digest, input);
+
+    /* No double-checks because if the return value is not XMSS_OKAY, there was already a fault. */
+    if (return_value != XMSS_OKAY) {
+        return XMSS_ERR_FAULT_DETECTED;
+    }
+    return_value = XMSS_ERR_FAULT_DETECTED;
+    return_value = xmss_sha256_process_block(native_digest, input + TO_WORDS(SHA256_BLOCK_SIZE));
+    if (return_value != XMSS_OKAY) {
+        return XMSS_ERR_FAULT_DETECTED;
+    }
+    return return_value;
 }
 
 /**
@@ -83,13 +101,33 @@ static inline void sha256_2_blocks(XmssNativeValue256 *const native_digest, cons
  *
  * @param[out] native_digest   Output of the (possibly intermediate) native hash value.
  * @param[in] input   Points to 48 uint32_t values, 3 SHA-256 blocks.
+ *
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
-static inline void sha256_3_blocks(XmssNativeValue256 *const native_digest, const uint32_t *const input)
+static inline XmssError sha256_3_blocks(XmssNativeValue256 *const native_digest, const uint32_t *const input)
 {
+    /* Make the return value volatile so that the compiler can't optimize it away. */
+    volatile XmssError return_value = XMSS_ERR_FAULT_DETECTED;
     *native_digest = sha256_H0;
-    xmss_sha256_process_block(native_digest, input);
-    xmss_sha256_process_block(native_digest, input + TO_WORDS(SHA256_BLOCK_SIZE));
-    xmss_sha256_process_block(native_digest, input + 2 * TO_WORDS(SHA256_BLOCK_SIZE));
+    return_value = xmss_sha256_process_block(native_digest, input);
+
+    /* No double-checks because if the return value is not XMSS_OKAY, there was already a fault. */
+    if (return_value != XMSS_OKAY) {
+        return XMSS_ERR_FAULT_DETECTED;
+    }
+
+    return_value = XMSS_ERR_FAULT_DETECTED;
+    return_value = xmss_sha256_process_block(native_digest, input + TO_WORDS(SHA256_BLOCK_SIZE));
+    if (return_value != XMSS_OKAY) {
+        return XMSS_ERR_FAULT_DETECTED;
+    }
+
+    return_value = XMSS_ERR_FAULT_DETECTED;
+    return_value = xmss_sha256_process_block(native_digest, input + 2 * TO_WORDS(SHA256_BLOCK_SIZE));
+
+    return return_value;
 }
 
 /**
@@ -99,9 +137,9 @@ static inline void sha256_3_blocks(XmssNativeValue256 *const native_digest, cons
  * @details
  * This is the specialization for the SHA-256 algorithm using the internal interface.
  */
-static inline void sha256_F(XmssNativeValue256 *const native_digest, const Input_F *const input)
+static inline XmssError sha256_F(XmssNativeValue256 *const native_digest, const Input_F *const input)
 {
-    sha256_2_blocks(native_digest, (const uint32_t *)input);
+    return sha256_2_blocks(native_digest, (const uint32_t *)input);
 }
 
 /**
@@ -111,9 +149,9 @@ static inline void sha256_F(XmssNativeValue256 *const native_digest, const Input
  * @details
  * This is the specialization for the SHA-256 algorithm using the internal interface.
  */
-static inline void sha256_H(XmssNativeValue256 *const native_digest, const Input_H *const input)
+static inline XmssError sha256_H(XmssNativeValue256 *const native_digest, const Input_H *const input)
 {
-    sha256_3_blocks(native_digest, (const uint32_t *)input);
+    return sha256_3_blocks(native_digest, (const uint32_t *)input);
 }
 
 /**
@@ -123,11 +161,16 @@ static inline void sha256_H(XmssNativeValue256 *const native_digest, const Input
  * @details
  * This is the specialization for the SHA-256 algorithm using the internal interface.
  */
-static inline void sha256_H_msg_init(XmssHMsgCtx *const ctx, const Input_H_msg *const input)
+static inline XmssError sha256_H_msg_init(XmssHMsgCtx *const ctx, const Input_H_msg *const input)
 {
-    sha256_2_blocks(&ctx->sha256_ctx.intermediate_hash, (const uint32_t *)input);
+    volatile XmssError result = sha256_2_blocks(&ctx->sha256_ctx.intermediate_hash, (const uint32_t *)input);
+    /* No double-checks because if the return value is not XMSS_OKAY, there was already a fault. */
+    if (result != XMSS_OKAY) {
+        return XMSS_ERR_FAULT_DETECTED;
+    }
     ctx->sha256_ctx.bytes_in_partial_block.value = 0;
     ctx->sha256_ctx.bytes_hashed = sizeof(Input_H_msg);
+    return result;
 }
 
 /**
@@ -138,8 +181,8 @@ static inline void sha256_H_msg_init(XmssHMsgCtx *const ctx, const Input_H_msg *
  * This is the specialization for the SHA-256 algorithm using the internal interface.
  */
 LIBXMSS_STATIC
-void sha256_H_msg_update(XmssHMsgCtx *ctx, const uint8_t *part, size_t part_length,
-    const uint8_t *volatile *part_verify);
+XmssError sha256_H_msg_update(XmssHMsgCtx *ctx, const uint8_t *part, size_t part_length,
+    const uint8_t *volatile *part_verify, volatile size_t *bytes_processed);
 
 /**
  * @copydoc prototype_H_msg_finalize
@@ -148,11 +191,16 @@ void sha256_H_msg_update(XmssHMsgCtx *ctx, const uint8_t *part, size_t part_leng
  * @details
  * This is the specialization for the SHA-256 algorithm using the internal interface.
  */
-static inline void sha256_H_msg_finalize(XmssNativeValue256 *const native_digest, XmssHMsgCtx *const ctx)
+static inline XmssError sha256_H_msg_finalize(XmssNativeValue256 *const native_digest, XmssHMsgCtx *const ctx)
 {
-    sha256_process_message_final(&ctx->sha256_ctx.intermediate_hash, ctx->sha256_ctx.partial_block,
-        ctx->sha256_ctx.bytes_in_partial_block.value, ctx->sha256_ctx.bytes_hashed);
+    volatile XmssError result = sha256_process_message_final(&ctx->sha256_ctx.intermediate_hash,
+        ctx->sha256_ctx.partial_block, ctx->sha256_ctx.bytes_in_partial_block.value, ctx->sha256_ctx.bytes_hashed);
+    /* No double-checks because if the return value is not XMSS_OKAY, there was already a fault. */
+    if (result != XMSS_OKAY) {
+        return XMSS_ERR_FAULT_DETECTED;
+    }
     *native_digest = ctx->sha256_ctx.intermediate_hash;
+    return result;
 }
 
 /**
@@ -162,9 +210,9 @@ static inline void sha256_H_msg_finalize(XmssNativeValue256 *const native_digest
  * @details
  * This is the specialization for the SHA-256 algorithm using the internal interface.
  */
-static inline void sha256_PRF(XmssNativeValue256 *const native_digest, const Input_PRF *const input)
+static inline XmssError sha256_PRF(XmssNativeValue256 *const native_digest, const Input_PRF *const input)
 {
-    sha256_2_blocks(native_digest, (const uint32_t *)input);
+    return sha256_2_blocks(native_digest, (const uint32_t *)input);
 }
 
 #if XMSS_ENABLE_SIGNING
@@ -176,9 +224,9 @@ static inline void sha256_PRF(XmssNativeValue256 *const native_digest, const Inp
  * @details
  * This is the specialization for the SHA-256 algorithm using the internal interface.
  */
-static inline void sha256_PRFkeygen(XmssNativeValue256 *const native_digest, const Input_PRFkeygen *const input)
+static inline XmssError sha256_PRFkeygen(XmssNativeValue256 *const native_digest, const Input_PRFkeygen *const input)
 {
-    sha256_3_blocks(native_digest, (const uint32_t *)input);
+    return sha256_3_blocks(native_digest, (const uint32_t *)input);
 }
 
 /**
@@ -188,9 +236,9 @@ static inline void sha256_PRFkeygen(XmssNativeValue256 *const native_digest, con
  * @details
  * This is the specialization for the SHA-256 algorithm using the internal interface.
  */
-static inline void sha256_PRFindex(XmssNativeValue256 *const native_digest, const Input_PRFindex *const input)
+static inline XmssError sha256_PRFindex(XmssNativeValue256 *const native_digest, const Input_PRFindex *const input)
 {
-    sha256_3_blocks(native_digest, (const uint32_t *)input);
+    return sha256_3_blocks(native_digest, (const uint32_t *)input);
 }
 
 /**
@@ -202,7 +250,7 @@ static inline void sha256_PRFindex(XmssNativeValue256 *const native_digest, cons
  *
  * This function implements the SHA-256($M$) function as defined by NIST FIPS 180-4, Section 6.2.
  */
-static inline void sha256_digest(XmssValue256 *digest, const uint8_t *const message, const size_t message_length)
+static inline XmssError sha256_digest(XmssValue256 *digest, const uint8_t *const message, const size_t message_length)
 {
     /*
      * See: NIST FIPS 180-4, Section 6.2
@@ -218,10 +266,16 @@ static inline void sha256_digest(XmssValue256 *digest, const uint8_t *const mess
     /* See NIST FIPS 180-4, Section 6.2.1, Step 1 */
     native_digest = sha256_H0;
 
-    sha256_process_message_final(&native_digest, message, message_length, 0);
+    volatile XmssError result = sha256_process_message_final(&native_digest, message, message_length, 0);
+    /* No double-checks because if the return value is not XMSS_OKAY, there was already a fault. */
+    if (result != XMSS_OKAY) {
+        return XMSS_ERR_FAULT_DETECTED;
+    }
 
     /* See NIST FIPS 180-4, Section 6.2.2. */
     native_to_big_endian_256(digest, &native_digest);
+
+    return result;
 }
 
 /**
@@ -232,7 +286,7 @@ static inline void sha256_digest(XmssValue256 *digest, const uint8_t *const mess
  * This is the specialization for the SHA-256 algorithm using the internal interface.
  */
 LIBXMSS_STATIC
-void sha256_native_digest(XmssNativeValue256 *native_digest, const uint32_t *words, size_t word_count);
+XmssError sha256_native_digest(XmssNativeValue256 *native_digest, const uint32_t *words, size_t word_count);
 
 #endif /* XMSS_ENABLE_SIGNING */
 

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Frans van Dorsselaer
@@ -13,9 +13,10 @@
 #include <openssl/sha.h>
 
 #include "override_sha256_internal.h"
+#include "types.h"
 
 
-void xmss_sha256_process_block(XmssNativeValue256 *const Hi, const uint32_t *const Mi)
+XmssError xmss_sha256_process_block(XmssNativeValue256 *const Hi, const uint32_t *const Mi)
 {
     uint32_t block[16];
     for (int i = 0; i < 16; ++i) {
@@ -27,4 +28,5 @@ void xmss_sha256_process_block(XmssNativeValue256 *const Hi, const uint32_t *con
     memcpy(sha256.h, Hi, 32);
     SHA256_Update(&sha256, block, sizeof(block));
     memcpy(Hi, sha256.h, 32);
+    return XMSS_OKAY;
 }

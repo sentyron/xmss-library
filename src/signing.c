@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2022 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2022-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Pepijn Westen
@@ -21,7 +21,6 @@
 #include <assert.h>
 #include <stdbool.h>
 #include <stdlib.h>
-#include <string.h>
 
 #include "signing.h"
 
@@ -29,6 +28,7 @@
 #include "endianness.h"
 #include "fault_detection_helpers.h"
 #include "index_permutation.h"
+#include "libc.h"
 #include "signing_private.h"
 #include "structures.h"
 #include "types.h"
@@ -58,7 +58,7 @@ XmssError xmss_context_initialize(XmssSigningContext **const context, const Xmss
 
     *context = reallocated_context;
     /* Since realloc may return partially uninitialized memory, memset the entire struct to 0. */
-    memset(*context, 0, sizeof(XmssSigningContext));
+    libc_memset(*context, 0, sizeof(XmssSigningContext));
 
     (*context)->parameter_set = (uint32_t)parameter_set;
     (*context)->redundant_parameter_set = (uint32_t)parameter_set;
@@ -268,7 +268,7 @@ static XmssError check_key_context_well_formed(const XmssKeyContext *const key_c
     }
     if (key_context->private_stateful.partition_start != key_context->redundant_private_stateful.partition_start
             || key_context->private_stateful.partition_end != key_context->redundant_private_stateful.partition_end
-            || memcmp(key_context->private_key_digest.data, key_context->redundant_private_key_digest.data,
+            || libc_memcmp(key_context->private_key_digest.data, key_context->redundant_private_key_digest.data,
                 sizeof(XmssValue256)) != 0) {
         return XMSS_ERR_FAULT_DETECTED;
     }
@@ -338,7 +338,9 @@ static inline ValueCompareResult check_integrity_digest(HASH_FUNCTIONS_PARAMETER
     assert(integrity_digest != NULL && data != NULL);
 
     XmssValue256 digest = { 0 };
-    xmss_digest(HASH_FUNCTIONS &digest, data, size);
+    volatile XmssError result = xmss_digest(HASH_FUNCTIONS &digest, data, size);
+    REDUNDANT_RETURN_IF(result != XMSS_OKAY, VALUES_ARE_NOT_EQUAL);
+
     /* A bit error in size could lead to undefined behavior. We do not check for it, because in practice, reading an
      * incorrect number of bytes will lead either to an incorrect integrity digest, or to a segfault due to an
      * out-of-bounds read. */
@@ -368,7 +370,7 @@ static XmssError index_permutation_check(const XmssKeyContext *const key_context
         return XMSS_ERR_NULL_POINTER;
     }
 
-    XmssError result = check_signing_context(&key_context->context);
+    volatile XmssError result = check_signing_context(&key_context->context);
     REDUNDANT_RETURN_ERR(result);
 
     if (key_context->private_stateless.index_obfuscation_setting == XMSS_INDEX_OBFUSCATION_OFF) {
@@ -405,8 +407,10 @@ static XmssError index_permutation_check(const XmssKeyContext *const key_context
       * This does not use the check_integrity_digest function as a native digest function is used.
       */
     XmssNativeValue256 check_digest = {0};
-    xmss_native_digest(HASH_FUNCTIONS_FROM(key_context->context) &check_digest, key_context->obfuscation,
+    result = XMSS_ERR_FAULT_DETECTED;
+    result = xmss_native_digest(HASH_FUNCTIONS_FROM(key_context->context) &check_digest, key_context->obfuscation,
         index_space_size);
+    REDUNDANT_RETURN_ERR(result);
 
     volatile ValueCompareResult digest_comparison = compare_native_values_256(&check_digest,
         &key_context->private_stateless.obfuscation_integrity);
@@ -489,8 +493,10 @@ static XmssError generate_index_obfuscation_permutation(XmssKeyContext *key_cont
          * one generated using the same 32-bit words on a system with different endianness.
          */
         uint32_t index_space_size = 1 << XMSS_TREE_DEPTH(key_context->context.parameter_set);
-        xmss_native_digest(HASH_FUNCTIONS_FROM(key_context->context)
+        result = XMSS_ERR_FAULT_DETECTED;
+        result = xmss_native_digest(HASH_FUNCTIONS_FROM(key_context->context)
             &key_context->private_stateless.obfuscation_integrity, key_context->obfuscation, index_space_size);
+        REDUNDANT_RETURN_ERR(result);
 
         /* Re-run the permutation generation algorithm to ensure that if bit errors affect the deterministic nature of
          * the pseudo-random generation, an error will be returned.
@@ -575,39 +581,28 @@ static XmssError obfuscate_index(volatile uint32_t *obfuscated_index, const Xmss
 
 /**
  * @brief
- * Verify the stateless part of a private key.
+ * Verify the stateless part of a private key, only verifying the internal integrity (not the digest).
  *
  * @details
- * This function checks the size, integrity digest and version. It also checks that the scheme identifier matches.
+ * This function checks the size and version. It also checks that the scheme identifier matches internally and is known.
  * It is resilient against a single random bit error in the sense that such an error cannot cause the function to
  * wrongly return XMSS_OKAY.
  *
- * @param[in] hash_functions                Hash functions to check the integrity digest.
- * @param[in] private_key                   Private key blob to check.
- * @param[in] expected_scheme_identifier    Scheme identifier that should be contained in the blob.
- * @param[in] redundant_scheme_identifier   Redundant copy of expected_scheme_identifier, for bit error resilience.
- * @retval XMSS_OKAY    The blob is valid.
+ * @param[out] parameter_set        Scheme identifier that was found in the blob.
+ * @param[in] private_key           Private key blob to check.
+ * @retval XMSS_OKAY                The blob seems valid.
  * @retval XMSS_ERR_NULL_POINTER    private_key is NULL.
- * @retval XMSS_ERR_INVALID_BLOB    The size, integrity digest or version are incorrect.
- * @retval XMSS_ERR_ARGUMENT_MISMATCH   expected_scheme_identifier does not match.
+ * @retval XMSS_ERR_INVALID_BLOB    The size or version are incorrect, or the scheme identifier is not known.
  * @retval XMSS_ERR_FAULT_DETECTED  A bit error was detected.
  *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
-static XmssError verify_private_key_stateless_internal(HASH_FUNCTIONS_PARAMETER
-    const XmssPrivateKeyStatelessBlob *const private_key, const uint32_t expected_scheme_identifier,
-    const uint32_t redundant_scheme_identifier)
+static XmssError verify_private_key_stateless_internal(XmssParameterSetOID *const parameter_set,
+    const XmssPrivateKeyStatelessBlob *const private_key)
 {
-    /* To protect against bit errors in the CPU's flag register, we execute some if-statements in this function twice.
-     * The variables being checked are volatile, so the compiler is not allowed to optimize away the redundant if. */
-    volatile ValueCompareResult value_cmp = VALUES_ARE_NOT_EQUAL;
     XmssPrivateKeyStateless *private_key_inner = NULL;
 
-    if (expected_scheme_identifier != redundant_scheme_identifier) {
-        return XMSS_ERR_FAULT_DETECTED;
-    }
-
     /* No redundant NULL pointer check because a bit error can only lead to a segfault here. */
-    if (private_key == NULL) {
+    if (private_key == NULL || parameter_set == NULL) {
         return XMSS_ERR_NULL_POINTER;
     }
 
@@ -625,18 +620,103 @@ static XmssError verify_private_key_stateless_internal(HASH_FUNCTIONS_PARAMETER
             convert_big_endian_word(XMSS_VERSION_CURRENT_PRIVATE_KEY_STATELESS_STORAGE)) {
         return XMSS_ERR_INVALID_BLOB;
     }
+
+    /* Check whether the parameter set is recognized. */
+    volatile XmssParameterSetOID extracted_parameter_set =
+        (XmssParameterSetOID)convert_big_endian_word(private_key_inner->scheme_identifier);
+    switch (extracted_parameter_set) {
+        case XMSS_PARAM_SHA2_10_256:
+        case XMSS_PARAM_SHA2_16_256:
+        case XMSS_PARAM_SHA2_20_256:
+        case XMSS_PARAM_SHAKE256_10_256:
+        case XMSS_PARAM_SHAKE256_16_256:
+        case XMSS_PARAM_SHAKE256_20_256:
+            break;
+        default:
+            return XMSS_ERR_INVALID_BLOB;
+    }
+
+    /* Pass and double-check the parameter set. */
+    *parameter_set = extracted_parameter_set;
+    if(convert_big_endian_word(private_key_inner->scheme_identifier) != (uint32_t)*parameter_set) {
+        return XMSS_ERR_FAULT_DETECTED;
+    }
+    if(convert_big_endian_word(private_key_inner->redundant_scheme_identifier) != (uint32_t)*parameter_set) {
+        return XMSS_ERR_FAULT_DETECTED;
+    }
+
+    return XMSS_OKAY;
+}
+
+/**
+ * @brief
+ * Verify the stateless part of a private key, using additional data from the context.
+ *
+ * @details
+ * This function checks the size, integrity digest and version. It also checks that the scheme identifier matches.
+ * It is resilient against a single random bit error in the sense that such an error cannot cause the function to
+ * wrongly return XMSS_OKAY.
+ *
+ * @param[in] hash_functions                Hash functions to check the integrity digest.
+ * @param[in] private_key                   Private key blob to check.
+ * @param[in] expected_scheme_identifier    Scheme identifier that should be contained in the blob.
+ * @param[in] redundant_scheme_identifier   Redundant copy of expected_scheme_identifier, for bit error resilience.
+ * @retval XMSS_OKAY    The blob is valid.
+ * @retval XMSS_ERR_NULL_POINTER    private_key is NULL.
+ * @retval XMSS_ERR_INVALID_BLOB    The size, integrity digest or version are incorrect.
+ * @retval XMSS_ERR_ARGUMENT_MISMATCH   expected_scheme_identifier does not match.
+ * @retval XMSS_ERR_FAULT_DETECTED  A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
+ */
+static XmssError verify_private_key_stateless_with_context_internal(HASH_FUNCTIONS_PARAMETER
+    const XmssPrivateKeyStatelessBlob *const private_key, const uint32_t expected_scheme_identifier,
+    const uint32_t redundant_scheme_identifier)
+{
+    /* To protect against bit errors in the CPU's flag register, we execute some if-statements in this function twice.
+     * The variables being checked are volatile, so the compiler is not allowed to optimize away the redundant if. */
+    volatile ValueCompareResult value_cmp = VALUES_ARE_NOT_EQUAL;
+    XmssPrivateKeyStateless *private_key_inner = NULL;
+    XmssParameterSetOID parameter_set = 0;
+
+    if (expected_scheme_identifier != redundant_scheme_identifier) {
+        return XMSS_ERR_FAULT_DETECTED;
+    }
+
+    /* No redundant NULL pointer check because a bit error can only lead to a segfault here. */
+    if (private_key == NULL) {
+        return XMSS_ERR_NULL_POINTER;
+    }
+
+    /* Perform basic checks on the private key that don't need the additional context. This also validates that we */
+    /* can safely cast the inner data to the expected structure. */
+    volatile XmssError result = verify_private_key_stateless_internal(&parameter_set, private_key);
+    REDUNDANT_RETURN_ERR(result);
+    private_key_inner = (XmssPrivateKeyStateless *)private_key->data;
+
+    /* Validate the integrity of the blob using its embedded digest. */
     value_cmp = check_integrity_digest(HASH_FUNCTIONS &private_key_inner->integrity,
         private_key->data + sizeof(private_key_inner->integrity),
         private_key->data_size - sizeof(private_key_inner->integrity));
     REDUNDANT_RETURN_IF(value_cmp != VALUES_ARE_EQUAL, XMSS_ERR_FAULT_DETECTED);
 
+    /* Check whether the XMSS parameter set matches. */
     if (convert_big_endian_word(private_key_inner->scheme_identifier) != expected_scheme_identifier) {
         return XMSS_ERR_ARGUMENT_MISMATCH;
     }
     if (convert_big_endian_word(private_key_inner->redundant_scheme_identifier) != redundant_scheme_identifier) {
         return XMSS_ERR_FAULT_DETECTED;
     }
-    return XMSS_OKAY;
+    if (expected_scheme_identifier != (uint32_t)parameter_set) {
+        return XMSS_ERR_FAULT_DETECTED;
+    }
+
+    return result;
+}
+
+XmssError xmss_get_parameter_set_in_private_key_stateless(XmssParameterSetOID *parameter_set,
+    const XmssPrivateKeyStatelessBlob *private_key)
+{
+    return verify_private_key_stateless_internal(parameter_set, private_key);
 }
 
 XmssError xmss_verify_private_key_stateless(const XmssPrivateKeyStatelessBlob *const private_key,
@@ -644,8 +724,8 @@ XmssError xmss_verify_private_key_stateless(const XmssPrivateKeyStatelessBlob *c
 {
     volatile XmssError result = check_signing_context(context);
     REDUNDANT_RETURN_ERR(result);
-    return verify_private_key_stateless_internal(HASH_FUNCTIONS_FROM(*context) private_key, context->parameter_set,
-        context->redundant_parameter_set);
+    return verify_private_key_stateless_with_context_internal(HASH_FUNCTIONS_FROM(*context) private_key,
+        context->parameter_set, context->redundant_parameter_set);
 }
 
 /**
@@ -800,6 +880,20 @@ XmssError xmss_verify_private_key_stateful(const XmssPrivateKeyStatefulBlob *con
     return result;
 }
 
+XmssError xmss_get_parameter_set_in_public_key(XmssParameterSetOID* parameter_set,
+    const XmssPublicKeyInternalBlob *pub_key)
+{
+    if (parameter_set == NULL || pub_key == NULL) {
+        return XMSS_ERR_NULL_POINTER;
+    }
+
+    volatile XmssError err_code = xmss_verify_public_key(pub_key, NULL, NULL);
+    REDUNDANT_RETURN_ERR(err_code);
+    XmssPublicKeyInternal *pub_key_data = (XmssPublicKeyInternal *)pub_key->data;
+    *parameter_set = (XmssParameterSetOID)convert_big_endian_word(pub_key_data->scheme_identifier);
+    return err_code;
+}
+
 XmssError xmss_get_caching_in_public_key(XmssCacheType *const cache_type, uint32_t *const cache_level,
     const XmssPublicKeyInternalBlob *const pub_key)
 {
@@ -948,7 +1042,7 @@ XmssError xmss_load_private_key(XmssKeyContext **const key_context,
     *key_context = key_context_reallocated;
 
     /* clear the contents of the key_context structure. */
-    memset(*key_context, 0, key_context_size);
+    libc_memset(*key_context, 0, key_context_size);
 
     result = XMSS_UNINITIALIZED;
     result = xmss_load_private_key_internal(*key_context, private_key_inner, key_usage_inner, context);
@@ -1036,7 +1130,7 @@ static XmssError generate_private_key_internal(const XmssSigningContext *const c
     }
     *key_context = reallocated_key_context;
 
-    memset(reallocated_key_context, 0, key_context_size);
+    libc_memset(reallocated_key_context, 0, key_context_size);
     /* Set the signing context */
     reallocated_key_context->context = *context;
     /* initialize the stateless part */
@@ -1146,8 +1240,10 @@ static XmssError export_private_key_stateless(const XmssKeyContext *const key_co
         /* Compute the digest over the contents of the XmssPrivateKeyStateless structure excluding the integrity digest
          * field itself.
          */
-        xmss_digest(HASH_FUNCTIONS_FROM(key_context->context) &stateless->integrity,
+        result = XMSS_UNINITIALIZED;
+        result = xmss_digest(HASH_FUNCTIONS_FROM(key_context->context) &stateless->integrity,
             ((uint8_t *)stateless) + sizeof(stateless->integrity), sizeof(*stateless) - sizeof(stateless->integrity));
+        REDUNDANT_RETURN_ERR(result);
 
         /* Check for bit errors. */
         if (convert_big_endian_word(stateless->private_key_stateless_version)
@@ -1207,7 +1303,7 @@ static XmssError export_private_key_stateful(const XmssKeyContext *const key_con
     XmssPrivateKeyStateful *stateful = (XmssPrivateKeyStateful *)reallocated_stateful_blob->data;
     {
         /* Ensure all content and padding is 0. */
-        memset(stateful, 0, sizeof(*stateful));
+        libc_memset(stateful, 0, sizeof(*stateful));
 
         /* Copy the digest over the stateless blob from the key_context, as the Stateless key blob needs not be
          * available for export.
@@ -1231,17 +1327,19 @@ static XmssError export_private_key_stateful(const XmssKeyContext *const key_con
         /* Compute the digest over the contents of the XmssPrivateKeyStateful structure excluding the integrity digest
          * field itself.
          */
-        xmss_digest(HASH_FUNCTIONS_FROM(key_context->context) &stateful->integrity,
+        result = XMSS_UNINITIALIZED;
+        result = xmss_digest(HASH_FUNCTIONS_FROM(key_context->context) &stateful->integrity,
             ((uint8_t*)stateful) + sizeof(stateful->integrity), sizeof(*stateful) - sizeof(stateful->integrity));
+        REDUNDANT_RETURN_ERR(result);
 
         /* Check for bit errors. */
         if (convert_big_endian_word(stateful->private_key_stateful_version)
                 != XMSS_VERSION_CURRENT_PRIVATE_KEY_STATELESS_STORAGE
             || convert_big_endian_word(stateful->redundant_version)
                 != XMSS_VERSION_CURRENT_PRIVATE_KEY_STATELESS_STORAGE
-            || convert_big_endian_word(stateful->scheme_identifier) != (uint32_t)key_context->context.parameter_set
+            || convert_big_endian_word(stateful->scheme_identifier) != key_context->context.parameter_set
             || convert_big_endian_word(stateful->redundant_scheme_identifier)
-                != (uint32_t)key_context->context.parameter_set
+                != key_context->context.parameter_set
             || convert_big_endian_word(stateful->contents.partition_start)
                 != key_context->private_stateful.partition_start
             || convert_big_endian_word(stateful->contents.partition_end) != key_context->private_stateful.partition_end
@@ -1316,6 +1414,78 @@ XmssError xmss_verify_exported_public_key(const XmssPublicKey *const exported_pu
         REDUNDANT_RETURN_IF(value_cmp != VALUES_ARE_EQUAL, XMSS_ERR_ARGUMENT_MISMATCH);
     }
     return result;
+}
+
+XmssError xmss_export_public_key_from_stored_keys(XmssPublicKey *exported_pub_key,
+    const XmssPrivateKeyStatelessBlob *private_key, const XmssPublicKeyInternalBlob *pub_key)
+{
+    XmssParameterSetOID parameter_set = 0;
+    volatile XmssError result = XMSS_UNINITIALIZED;
+
+    if (exported_pub_key == NULL || private_key == NULL || pub_key == NULL) {
+        return XMSS_ERR_NULL_POINTER;
+    }
+
+    /* Verify and extract the private key. */
+    result = verify_private_key_stateless_internal(&parameter_set, private_key);
+    REDUNDANT_RETURN_ERR(result);
+    XmssPrivateKeyStateless *private_key_data = (XmssPrivateKeyStateless*)private_key->data;
+
+    /* Extract the public key. */
+    if (pub_key->data_size < sizeof(XmssPublicKeyInternal)) {
+        return XMSS_ERR_INVALID_BLOB;
+    }
+    XmssPublicKeyInternal *pub_key_data = (XmssPublicKeyInternal*)pub_key->data;
+    if (pub_key_data == NULL) {
+        return XMSS_ERR_INVALID_BLOB;
+    }
+
+    /* Minimal verification of the public key. */
+    if (convert_big_endian_word(pub_key_data->public_key_version) != XMSS_VERSION_CURRENT_PUBLIC_KEY_STORAGE) {
+        return XMSS_ERR_INVALID_BLOB;
+    }
+    if (pub_key_data->redundant_version != pub_key_data->public_key_version) {
+        return XMSS_ERR_FAULT_DETECTED;
+    }
+    if (pub_key_data->scheme_identifier != pub_key_data->redundant_scheme_identifier) {
+        return XMSS_ERR_FAULT_DETECTED;
+    }
+    switch (convert_big_endian_word(pub_key_data->scheme_identifier)) {
+        case (uint32_t)XMSS_PARAM_SHA2_10_256:
+        case (uint32_t)XMSS_PARAM_SHA2_16_256:
+        case (uint32_t)XMSS_PARAM_SHA2_20_256:
+        case (uint32_t)XMSS_PARAM_SHAKE256_10_256:
+        case (uint32_t)XMSS_PARAM_SHAKE256_16_256:
+        case (uint32_t)XMSS_PARAM_SHAKE256_20_256:
+            break;
+        default:
+            return XMSS_ERR_INVALID_BLOB;
+    }
+
+    /* Minimal check whether the keys match. */
+    if (private_key_data->scheme_identifier != pub_key_data->scheme_identifier) {
+        return XMSS_ERR_ARGUMENT_MISMATCH;
+    }
+
+    /* Export the public key to the exported format. */
+    exported_pub_key->scheme_identifier = private_key_data->scheme_identifier;
+    libc_memcpy(&(exported_pub_key->root.data), &(pub_key_data->root.data), sizeof(pub_key_data->root.data));
+    libc_memcpy(&(exported_pub_key->seed.data), &(private_key_data->contents.seed.data),
+        sizeof(private_key_data->contents.seed.data));
+
+    return result;
+}
+
+XmssError xmss_get_parameter_set_in_exported_public_key(XmssParameterSetOID *parameter_set,
+    const XmssPublicKey *exported_pub_key)
+{
+    if (parameter_set == NULL || exported_pub_key == NULL) {
+        return XMSS_ERR_NULL_POINTER;
+    }
+
+    *parameter_set = (XmssParameterSetOID)convert_big_endian_word(exported_pub_key->scheme_identifier);
+
+    return XMSS_OKAY;
 }
 
 XmssError xmss_generate_private_key(XmssKeyContext **const key_context, XmssPrivateKeyStatelessBlob **const private_key,
@@ -1502,7 +1672,7 @@ static XmssError tree_sign(XmssSignature *const signature, const XmssKeyContext 
         &key_context->private_stateless.private_key_seed, &key_context->private_stateless.seed, redundant_idx_sig);
     REDUNDANT_RETURN_ERR(result);
 
-    if (memcmp(signature->wots_signature, &redundant_wotsp_signature, sizeof(WotspSignature)) != 0) {
+    if (libc_memcmp(signature->wots_signature, &redundant_wotsp_signature, sizeof(WotspSignature)) != 0) {
         key_context->context.zeroize(signature->wots_signature, sizeof(WotspSignature));
         key_context->context.zeroize(&redundant_wotsp_signature, sizeof(WotspSignature));
         return XMSS_ERR_FAULT_DETECTED;
@@ -1567,16 +1737,27 @@ XmssError xmss_sign_message(XmssSignatureBlob **const signature, XmssKeyContext 
 
     input_prf.KEY = key_context->private_stateless.prf_seed;
     input_prf.M.idx_sig_block.idx_sig = obfuscated_idx_sig;
-    xmss_PRF(HASH_FUNCTIONS_FROM(key_context->context) &native_random, &input_prf);
+    result = XMSS_ERR_FAULT_DETECTED;
+    result = xmss_PRF(HASH_FUNCTIONS_FROM(key_context->context) &native_random, &input_prf);
+    REDUNDANT_RETURN_ERR(result);
 
     native_to_big_endian_256(&signature_data->random_bytes, &native_random);
 
     input.r = native_random;
     input.Root = key_context->public_key_root;
     input.idx_sig = obfuscated_idx_sig;
-    xmss_H_msg_init(HASH_FUNCTIONS_FROM(key_context->context) &ctx, &input);
-    xmss_H_msg_update(HASH_FUNCTIONS_FROM(key_context->context) &ctx, message->data, message->data_size, NULL);
-    xmss_H_msg_finalize(HASH_FUNCTIONS_FROM(key_context->context) &message_digest, &ctx);
+    result = XMSS_ERR_FAULT_DETECTED;
+    result = xmss_H_msg_init(HASH_FUNCTIONS_FROM(key_context->context) &ctx, &input);
+    REDUNDANT_RETURN_ERR(result);
+    result = XMSS_ERR_FAULT_DETECTED;
+    size_t bytes_processed = 0;
+    result = xmss_H_msg_update(HASH_FUNCTIONS_FROM(key_context->context) &ctx, message->data, message->data_size, NULL,
+        &bytes_processed);
+    REDUNDANT_RETURN_IF(bytes_processed != message->data_size, XMSS_ERR_FAULT_DETECTED);
+    REDUNDANT_RETURN_ERR(result);
+    result = XMSS_ERR_FAULT_DETECTED;
+    result = xmss_H_msg_finalize(HASH_FUNCTIONS_FROM(key_context->context) &message_digest, &ctx);
+    REDUNDANT_RETURN_ERR(result);
 
     result = XMSS_UNINITIALIZED;
     result = tree_sign(signature_data, key_context, (XmssNativeValue256 *)&message_digest, obfuscated_idx_sig,
@@ -1637,7 +1818,7 @@ XmssError xmss_partition_signature_space(XmssPrivateKeyStatefulBlob **const new_
     *new_partition = reallocated_new_partition;
 
     /* Copy *updated_current_partition to *new_partition, because most fields are the same. */
-    memcpy(&(*new_partition)->data, &(*updated_current_partition)->data, (*updated_current_partition)->data_size);
+    libc_memcpy(&(*new_partition)->data, &(*updated_current_partition)->data, (*updated_current_partition)->data_size);
     (*new_partition)->data_size = (*updated_current_partition)->data_size;
 
     /* Set the start and end for the new partition. */
@@ -1651,9 +1832,16 @@ XmssError xmss_partition_signature_space(XmssPrivateKeyStatefulBlob **const new_
         = convert_big_endian_word(redundant_old_partition_end);
 
     /* Update the integrity hash for the new partition. */
-    xmss_digest(HASH_FUNCTIONS_FROM(key_context->context) &current_partition_internal->integrity,
+    err_code = XMSS_UNINITIALIZED;
+    err_code = xmss_digest(HASH_FUNCTIONS_FROM(key_context->context) &current_partition_internal->integrity,
         (*new_partition)->data + sizeof(current_partition_internal->integrity),
         sizeof(XmssPrivateKeyStateful) - sizeof(current_partition_internal->integrity));
+    if (err_code != XMSS_OKAY) {
+        goto fail;
+    }
+    if (err_code != XMSS_OKAY) {
+        goto fail;
+    }
 
     /* Verify that a bit error has not caused the partitions to overlap or to exceed the original signature space.
      *
@@ -1861,7 +2049,7 @@ XmssError xmss_generate_public_key(XmssKeyGenerationContext **const generation_b
     }
 
     /* Zeroize the allocated struct.  */
-    memset(reallocated_generation_buffer, 0, XMSS_KEY_GENERATION_CONTEXT_SIZE(generation_partitions));
+    libc_memset(reallocated_generation_buffer, 0, XMSS_KEY_GENERATION_CONTEXT_SIZE(generation_partitions));
     *generation_buffer = reallocated_generation_buffer;
     (*generation_buffer)->context = key_context;
 
@@ -1965,9 +2153,9 @@ XmssError xmss_calculate_public_key_part(XmssKeyGenerationContext *const generat
         /* (Part of) the sub-tree that's computed for this partition result is to be cached. */
         uint32_t cache_level_delta = partition_height - cache_height;
         /* The start index (for this partition) at the cache level (so not at the OTS index level). */
-        const uint32_t first_cache_entry = (uint32_t)partition_index * (1u << cache_level_delta);
+        const uint32_t first_cache_entry = partition_index * (1u << cache_level_delta);
         /* The last cache entry index (for this partition) at the cache level. */
-        const uint32_t last_cache_entry = (uint32_t)(partition_index + 1) * (1u << cache_level_delta) - 1;
+        const uint32_t last_cache_entry = (partition_index + 1) * (1u << cache_level_delta) - 1;
         /* First start by filling the lowest to-be-cached level of the sub-tree. */
         for (uint32_t index = first_cache_entry; index <= last_cache_entry; index++) {
             /* The address in the cache of the node to compute. */
@@ -2003,7 +2191,7 @@ XmssError xmss_calculate_public_key_part(XmssKeyGenerationContext *const generat
      * pow(2, partition_height) OTS indexes.
      * This will use the cache_to_build if it already contains nodes of lower levels.
      */
-    const uint32_t start_index = (uint32_t)partition_index * (1u << partition_height);
+    const uint32_t start_index = partition_index * (1u << partition_height);
     XmssNativeValue256 *cache_node = &generation_buffer->partition_cache->cache[
                 XMSS_CACHE_ENTRY_OFFSET(generation_buffer->partition_cache->cache_type,
                     generation_buffer->partition_cache->cache_level,
@@ -2180,16 +2368,18 @@ XmssError xmss_finish_calculate_public_key(XmssPublicKeyInternalBlob **const pub
     /* Compute the digest over the contents of the XmssPublicKeyInternal structure excluding the integrity digest
      * field itself.
      */
-    xmss_digest(HASH_FUNCTIONS_FROM(key_context->context) &public_key_inner->integrity,
+    result = XMSS_UNINITIALIZED;
+    result = xmss_digest(HASH_FUNCTIONS_FROM(key_context->context) &public_key_inner->integrity,
                 ((uint8_t *)public_key_inner) + sizeof(public_key_inner->integrity),
                 public_key_size - sizeof(public_key_inner->integrity));
+    REDUNDANT_RETURN_ERR(result);
 
     /* Check for bit errors. */
     if (convert_big_endian_word(public_key_inner->public_key_version) != XMSS_VERSION_CURRENT_PUBLIC_KEY_STORAGE
         || convert_big_endian_word(public_key_inner->redundant_version) != XMSS_VERSION_CURRENT_PUBLIC_KEY_STORAGE
-        || convert_big_endian_word(public_key_inner->scheme_identifier) != (uint32_t)key_context->context.parameter_set
+        || convert_big_endian_word(public_key_inner->scheme_identifier) != key_context->context.parameter_set
         || convert_big_endian_word(public_key_inner->redundant_scheme_identifier)
-            != (uint32_t)key_context->context.parameter_set
+            != key_context->context.parameter_set
     ) {
         key_context->context.free(reallocated_blob);
         *public_key = NULL;
@@ -2282,7 +2472,7 @@ XmssError xmss_verify_public_key(const XmssPublicKeyInternalBlob *const pub_key,
         REDUNDANT_RETURN_IF(value_cmp != VALUES_ARE_EQUAL, XMSS_ERR_ARGUMENT_MISMATCH);
 
         err_code = XMSS_UNINITIALIZED;
-        err_code = verify_private_key_stateless_internal(HASH_FUNCTIONS private_key,
+        err_code = verify_private_key_stateless_with_context_internal(HASH_FUNCTIONS private_key,
             scheme_identifier, convert_big_endian_word(pub_key_internal->redundant_scheme_identifier));
         REDUNDANT_RETURN_ERR(err_code);
 

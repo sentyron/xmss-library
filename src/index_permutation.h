@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Pepijn Westen
@@ -41,8 +41,11 @@
  * @param[in]   num_elements            The number of elements for which to generate the permutation.
  * @param[in]   index_permutation_seed  The seed for the pseudorandom permutation generation.
  * @param[in]   SEED                    The public seed of the XMSS key.
- * @retval XMSS_OKAY The permutation was successfully generated.
- * @retval XMSS_ERR_NULL_POINTER permutation, index_permutation_seed or SEED was NULL.
+ * @retval #XMSS_OKAY The permutation was successfully generated.
+ * @retval #XMSS_ERR_NULL_POINTER permutation, index_permutation_seed or SEED was NULL.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
+ *
 */
 LIBXMSS_STATIC
 XmssError generate_pseudorandom_permutation(HASH_FUNCTIONS_PARAMETER uint32_t *permutation,

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Max Fillinger
@@ -14,13 +14,13 @@
 
 #include <assert.h>
 #include <stdbool.h>
-#include <string.h>
 
 #include "config.h"
 #include "verification.h"
 
 #include "endianness.h"
 #include "fault_detection_helpers.h"
+#include "libc.h"
 #include "opaque_structures.h"
 #include "rand_hash.h"
 #include "structures.h"
@@ -111,6 +111,14 @@ typedef struct VerificationContextInternal {
 
     /* 64-bit alignment boundary */
 
+    /** @brief The number of bytes processed; Volatile to prevent optimization from removing double checks. */
+    union {
+        volatile size_t bytes_processed;
+        uint64_t alignment;
+    } bytes_processed;
+
+    /* 64-bit alignment boundary */
+
 } VerificationContextInternal;
 
 /** @private */
@@ -125,6 +133,7 @@ XmssError xmss_verification_init(XmssVerificationContext *const context,
     if (context == NULL) {
         return XMSS_ERR_NULL_POINTER;
     }
+    volatile XmssError result = XMSS_UNINITIALIZED;
     VerificationContextInternal *const ctx = (VerificationContextInternal *)context->data;
 
     /* Just in case we fail *and* the state is accidentally in one of the defined valid states *and* the caller fails
@@ -167,20 +176,25 @@ XmssError xmss_verification_init(XmssVerificationContext *const context,
     big_endian_to_native_256(&input.Root, &public_key->root);
     input.idx_sig = native_leaf_index;
 
-    xmss_H_msg_init(HASH_FUNCTIONS &ctx->h_msg_ctx, &input);
+    result = xmss_H_msg_init(HASH_FUNCTIONS &ctx->h_msg_ctx, &input);
+    REDUNDANT_RETURN_ERR(result);
 
     /* For good measure (in case someone reuses the context and skips the calculation the second use). */
-    memset(&ctx->calculated_root, 0, sizeof(ctx->calculated_root));
+    libc_memset(&ctx->calculated_root, 0, sizeof(ctx->calculated_root));
+
+    ctx->bytes_processed.bytes_processed = 0;
 
     ctx->state.value = VERIFICATION_CTX_INITIALIZED;
 
-    return XMSS_OKAY;
+    return result;
 }
 
 
 XmssError xmss_verification_update(XmssVerificationContext *const context, const uint8_t *const part,
     const size_t part_length, const uint8_t *volatile *const part_verify)
 {
+    volatile XmssError result = XMSS_UNINITIALIZED;
+    volatile size_t bytes_processed = 0;
     if (part_verify != NULL) {
         *part_verify = NULL;
     }
@@ -211,9 +225,12 @@ XmssError xmss_verification_update(XmssVerificationContext *const context, const
         return XMSS_ERR_FAULT_DETECTED;
     }
 
-    xmss_H_msg_update(HASH_FUNCTIONS &ctx->h_msg_ctx, part, part_length, part_verify);
+    result = xmss_H_msg_update(HASH_FUNCTIONS &ctx->h_msg_ctx, part, part_length, part_verify,
+        &bytes_processed);
+    REDUNDANT_RETURN_IF(part_length != bytes_processed, XMSS_ERR_FAULT_DETECTED);
+    ctx->bytes_processed.bytes_processed += bytes_processed;
 
-    return XMSS_OKAY;
+    return result;
 }
 
 
@@ -257,7 +274,8 @@ static inline XmssError calculate_leaf_node(HASH_FUNCTIONS_PARAMETER XmssNativeV
     /* Compress the WOTS+ public key to get the corresponding leaf node of the XMSS tree. */
     adrs.type = ADRS_type_L_tree_Address;
     adrs.typed.L_tree_Address.L_tree_address = leaf_index;
-    xmss_ltree(HASH_FUNCTIONS leaf_node, &expected_wotsp_public_key, &adrs, seed);
+    result = XMSS_ERR_FAULT_DETECTED;
+    result = xmss_ltree(HASH_FUNCTIONS leaf_node, &expected_wotsp_public_key, &adrs, seed);
 
     return result;
 }
@@ -276,13 +294,17 @@ static inline XmssError calculate_leaf_node(HASH_FUNCTIONS_PARAMETER XmssNativeV
  * @param[in]     tree_height           Height of the XMSS hash tree.
  * @param[in]     seed                  The seed for the PRF.
  * @param[in]     authentication_path   The authentication path, must contain tree_height hashes.
+ *
+ * @retval XMSS_OKAY                Root node calculated successfully.
+ * @retval XMSS_ERR_FAULT_DETECTED  A fault was detected.
  */
-static inline void calculate_root_node(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const tree_node,
+static inline XmssError calculate_root_node(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const tree_node,
     const uint32_t leaf_index, const uint32_t tree_height, const XmssNativeValue256 *const seed,
     const XmssValue256 *const authentication_path)
 {
     ASSERT_HASH_FUNCTIONS();
     assert(tree_node != NULL && authentication_path != NULL);
+    volatile XmssError result = XMSS_UNINITIALIZED;
 
     Input_PRF input_prf = INIT_INPUT_PRF;
     input_prf.KEY = *seed;
@@ -296,17 +318,22 @@ static inline void calculate_root_node(HASH_FUNCTIONS_PARAMETER XmssNativeValue2
 
         if ((input_prf.M.ADRS.typed.Hash_Tree_Address.tree_index & 1) == 0) {
             input_prf.M.ADRS.typed.Hash_Tree_Address.tree_index /= 2;
-            rand_hash(HASH_FUNCTIONS tree_node, &input_prf, tree_node, &auth_path_node);
+            result = XMSS_ERR_FAULT_DETECTED;
+            result = rand_hash(HASH_FUNCTIONS tree_node, &input_prf, tree_node, &auth_path_node);
+            REDUNDANT_RETURN_ERR(result);
         }
         else {
             input_prf.M.ADRS.typed.Hash_Tree_Address.tree_index /= 2;
-            rand_hash(HASH_FUNCTIONS tree_node, &input_prf, &auth_path_node, tree_node);
+            result = XMSS_ERR_FAULT_DETECTED;
+            result = rand_hash(HASH_FUNCTIONS tree_node, &input_prf, &auth_path_node, tree_node);
+            REDUNDANT_RETURN_ERR(result);
         }
     }
+    return result;
 }
 
-XmssError xmss_verification_check(XmssVerificationContext *const context, const XmssPublicKey *public_key)
-{
+XmssError xmss_verification_check(XmssVerificationContext *const context, const XmssPublicKey *public_key,
+        size_t message_length) {
     if (context == NULL) {
         return XMSS_ERR_NULL_POINTER;
     }
@@ -340,14 +367,19 @@ XmssError xmss_verification_check(XmssVerificationContext *const context, const 
                     return XMSS_ERR_FAULT_DETECTED;
                 }
 
-                xmss_H_msg_finalize(HASH_FUNCTIONS &digest, &ctx->h_msg_ctx);
+                result = xmss_H_msg_finalize(HASH_FUNCTIONS &digest, &ctx->h_msg_ctx);
+                REDUNDANT_RETURN_ERR(result);
 
+                result = XMSS_ERR_FAULT_DETECTED;
                 result = calculate_leaf_node(HASH_FUNCTIONS &tree_node, leaf_index, &native_seed, &digest,
                     ctx->signature.pointer);
                 REDUNDANT_RETURN_ERR(result);
 
-                calculate_root_node(HASH_FUNCTIONS &tree_node, leaf_index, XMSS_TREE_DEPTH(ctx->parameter_set.value),
-                    &native_seed, ctx->signature.pointer->authentication_path);
+                result = XMSS_ERR_FAULT_DETECTED;
+                result = calculate_root_node(HASH_FUNCTIONS &tree_node, leaf_index,
+                    XMSS_TREE_DEPTH(ctx->parameter_set.value), &native_seed,
+                    ctx->signature.pointer->authentication_path);
+                REDUNDANT_RETURN_ERR(result);
 
                 native_to_big_endian_256(&ctx->calculated_root, &tree_node);
             }
@@ -368,6 +400,8 @@ XmssError xmss_verification_check(XmssVerificationContext *const context, const 
                 /* For simple bit-error resilience, we check the return value twice. */
                 if (value_cmp == VALUES_ARE_EQUAL) {
                     if (value_cmp == VALUES_ARE_EQUAL) {
+                        REDUNDANT_RETURN_IF(message_length != ctx->bytes_processed.bytes_processed,
+                                            XMSS_ERR_FAULT_DETECTED);
                         /* Signature appears valid. We do not cache the result, so this can be checked again for fault
                          * tolerance. */
                         return XMSS_OKAY;
@@ -391,4 +425,15 @@ XmssError xmss_verification_check(XmssVerificationContext *const context, const 
         default:
             return XMSS_ERR_BAD_CONTEXT;
     }
+}
+
+XmssError xmss_leaf_index_of_signature(uint32_t *leaf_index, const XmssSignature *signature)
+{
+    if (leaf_index == NULL || signature == NULL) {
+        return XMSS_ERR_NULL_POINTER;
+    }
+
+    *leaf_index = convert_big_endian_word(signature->leaf_index);
+
+    return XMSS_OKAY;
 }

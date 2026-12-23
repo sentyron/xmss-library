@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Max Fillinger
@@ -31,7 +31,7 @@ XmssError wotsp_calculate_expected_public_key(HASH_FUNCTIONS_PARAMETER WotspPubl
      * Variables related to fault detection, not part of the algorithm.
      */
     volatile XmssError result = XMSS_UNINITIALIZED;
-    uint_fast8_t chain_steps = 0;
+    volatile uint_fast8_t chain_steps = 0;
     volatile uint_fast16_t expected_total_chain_steps = 0;
     volatile uint_fast16_t total_chain_steps = 0;
     volatile uint_fast16_t redundant_csum = LEN_1 * (W - 1);
@@ -63,8 +63,8 @@ XmssError wotsp_calculate_expected_public_key(HASH_FUNCTIONS_PARAMETER WotspPubl
         msg_i = get_msg_i(message_digest, i);
         csum -= msg_i;
         input_prf.M.ADRS.typed.OTS_Hash_Address.chain_address = i;
-        chain_steps = chain(HASH_FUNCTIONS &expected_public_key->hashes[i], &input_prf, &signature->hashes[i],
-            (uint32_t)msg_i, W - 1 - msg_i);
+        result = chain(HASH_FUNCTIONS &expected_public_key->hashes[i], &chain_steps, &input_prf, &signature->hashes[i],
+                       (uint32_t)msg_i, W - 1 - msg_i);
 
         /*
          * Fault detection: Check that the number of steps performed in chain() is as expected. Recalculate msg_i to
@@ -74,7 +74,7 @@ XmssError wotsp_calculate_expected_public_key(HASH_FUNCTIONS_PARAMETER WotspPubl
          */
         redundant_msg_i = get_msg_i(message_digest, i);
         redundant_csum -= redundant_msg_i;
-        REDUNDANT_RETURN_IF(chain_steps != W - 1 - redundant_msg_i, XMSS_ERR_FAULT_DETECTED);
+        REDUNDANT_RETURN_IF(chain_steps != W - 1 - redundant_msg_i || result != XMSS_OKAY, XMSS_ERR_FAULT_DETECTED);
         total_chain_steps += chain_steps;
     }
 
@@ -95,7 +95,7 @@ XmssError wotsp_calculate_expected_public_key(HASH_FUNCTIONS_PARAMETER WotspPubl
         chain_steps = 0;
         msg_i = (uint_fast8_t)(csum >> CSUM_BITSHIFT(i)) & 0x0f;
         input_prf.M.ADRS.typed.OTS_Hash_Address.chain_address = i;
-        chain_steps = chain(HASH_FUNCTIONS &expected_public_key->hashes[i], &input_prf, &signature->hashes[i],
+        result = chain(HASH_FUNCTIONS &expected_public_key->hashes[i], &chain_steps, &input_prf, &signature->hashes[i],
             (uint32_t)msg_i, W - 1 - msg_i);
 
         /*
@@ -105,7 +105,7 @@ XmssError wotsp_calculate_expected_public_key(HASH_FUNCTIONS_PARAMETER WotspPubl
          * This is not part of the algorithm but a countermeasure against fault injection attacks.
          */
         redundant_msg_i = (uint_fast8_t)(redundant_csum >> CSUM_BITSHIFT(i)) & 0x0f;
-        REDUNDANT_RETURN_IF(chain_steps != W - 1 - redundant_msg_i, XMSS_ERR_FAULT_DETECTED);
+        REDUNDANT_RETURN_IF(chain_steps != W - 1 - redundant_msg_i || result != XMSS_OKAY, XMSS_ERR_FAULT_DETECTED);
         total_chain_steps += chain_steps;
     }
 

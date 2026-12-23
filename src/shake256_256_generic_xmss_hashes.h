@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Frans van Dorsselaer
@@ -39,9 +39,10 @@
  * @details
  * This is the specialization for the SHAKE256/256 algorithm using the generic interface.
  */
-static inline void shake256_256_F(XmssNativeValue256 *const native_digest, const Input_F *const input)
+static inline XmssError shake256_256_F(XmssNativeValue256 *const native_digest, const Input_F *const input)
 {
-    generic_F(xmss_shake256_256_init, xmss_shake256_256_update, xmss_shake256_256_finalize, native_digest, input);
+    return generic_F(xmss_shake256_256_init, xmss_shake256_256_update, xmss_shake256_256_finalize, native_digest,
+        input);
 }
 
 /**
@@ -51,9 +52,10 @@ static inline void shake256_256_F(XmssNativeValue256 *const native_digest, const
  * @details
  * This is the specialization for the SHAKE256/256 algorithm using the generic interface.
  */
-static inline void shake256_256_H(XmssNativeValue256 *const native_digest, const Input_H *const input)
+static inline XmssError shake256_256_H(XmssNativeValue256 *const native_digest, const Input_H *const input)
 {
-    generic_H(xmss_shake256_256_init, xmss_shake256_256_update, xmss_shake256_256_finalize, native_digest, input);
+    return generic_H(xmss_shake256_256_init, xmss_shake256_256_update, xmss_shake256_256_finalize, native_digest,
+        input);
 }
 
 /**
@@ -63,9 +65,9 @@ static inline void shake256_256_H(XmssNativeValue256 *const native_digest, const
  * @details
  * This is the specialization for the SHAKE256/256 algorithm using the generic interface.
  */
-static inline void shake256_256_H_msg_init(XmssHMsgCtx *const ctx, const Input_H_msg *const input)
+static inline XmssError shake256_256_H_msg_init(XmssHMsgCtx *const ctx, const Input_H_msg *const input)
 {
-    generic_H_msg_init(xmss_shake256_256_init, xmss_shake256_256_update, ctx, input);
+    return generic_H_msg_init(xmss_shake256_256_init, xmss_shake256_256_update, ctx, input);
 }
 
 /**
@@ -75,10 +77,10 @@ static inline void shake256_256_H_msg_init(XmssHMsgCtx *const ctx, const Input_H
  * @details
  * This is the specialization for the SHAKE256/256 algorithm using the generic interface.
  */
-static inline void shake256_256_H_msg_update(XmssHMsgCtx *const ctx, const uint8_t *const part,
-    const size_t part_length, const uint8_t *volatile *const part_verify)
+static inline XmssError shake256_256_H_msg_update(XmssHMsgCtx *const ctx, const uint8_t *const part,
+    const size_t part_length, const uint8_t *volatile *const part_verify, volatile size_t *bytes_processed)
 {
-    generic_H_msg_update(xmss_shake256_256_update, ctx, part, part_length, part_verify);
+    return generic_H_msg_update(xmss_shake256_256_update, ctx, part, part_length, part_verify, bytes_processed);
 }
 
 /**
@@ -88,9 +90,9 @@ static inline void shake256_256_H_msg_update(XmssHMsgCtx *const ctx, const uint8
  * @details
  * This is the specialization for the SHAKE256/256 algorithm using the generic interface.
  */
-static inline void shake256_256_H_msg_finalize(XmssNativeValue256 *const native_digest, XmssHMsgCtx *const ctx)
+static inline XmssError shake256_256_H_msg_finalize(XmssNativeValue256 *const native_digest, XmssHMsgCtx *const ctx)
 {
-    generic_H_msg_finalize(xmss_shake256_256_finalize, native_digest, ctx);
+    return generic_H_msg_finalize(xmss_shake256_256_finalize, native_digest, ctx);
 }
 
 /**
@@ -100,9 +102,10 @@ static inline void shake256_256_H_msg_finalize(XmssNativeValue256 *const native_
  * @details
  * This is the specialization for the SHAKE256/256 algorithm using the generic interface.
  */
-static inline void shake256_256_PRF(XmssNativeValue256 *const native_digest, const Input_PRF *const input)
+static inline XmssError shake256_256_PRF(XmssNativeValue256 *const native_digest, const Input_PRF *const input)
 {
-    generic_PRF(xmss_shake256_256_init, xmss_shake256_256_update, xmss_shake256_256_finalize, native_digest, input);
+    return generic_PRF(xmss_shake256_256_init, xmss_shake256_256_update, xmss_shake256_256_finalize, native_digest,
+        input);
 }
 
 #if XMSS_ENABLE_SIGNING
@@ -114,10 +117,11 @@ static inline void shake256_256_PRF(XmssNativeValue256 *const native_digest, con
  * @details
  * This is the specialization for the SHAKE256/256 algorithm using the generic interface.
  */
-static inline void shake256_256_PRFkeygen(XmssNativeValue256 *const native_digest, const Input_PRFkeygen *const input)
+static inline XmssError shake256_256_PRFkeygen(XmssNativeValue256 *const native_digest,
+    const Input_PRFkeygen *const input)
 {
-    generic_PRFkeygen(xmss_shake256_256_init, xmss_shake256_256_update, xmss_shake256_256_finalize, native_digest,
-        input);
+    return generic_PRFkeygen(xmss_shake256_256_init, xmss_shake256_256_update, xmss_shake256_256_finalize,
+        native_digest, input);
 }
 
 /**
@@ -127,9 +131,10 @@ static inline void shake256_256_PRFkeygen(XmssNativeValue256 *const native_diges
  * @details
  * This is the specialization for the SHAKE256/256 algorithm using the generic interface.
  */
-static inline void shake256_256_PRFindex(XmssNativeValue256 *const native_digest, const Input_PRFindex *const input)
+static inline XmssError shake256_256_PRFindex(XmssNativeValue256 *const native_digest,
+    const Input_PRFindex *const input)
 {
-    generic_PRFindex(xmss_shake256_256_init, xmss_shake256_256_update, xmss_shake256_256_finalize, native_digest,
+    return generic_PRFindex(xmss_shake256_256_init, xmss_shake256_256_update, xmss_shake256_256_finalize, native_digest,
         input);
 }
 
@@ -142,10 +147,10 @@ static inline void shake256_256_PRFindex(XmssNativeValue256 *const native_digest
  *
  * This function implements the SHAKE256($M$, 256) function as defined by NIST FIPS 202, Section 6.2.
  */
-static inline void shake256_256_digest(XmssValue256 *const digest, const uint8_t *const message,
+static inline XmssError shake256_256_digest(XmssValue256 *const digest, const uint8_t *const message,
     const size_t message_length)
 {
-    generic_digest(xmss_shake256_256_init, xmss_shake256_256_update, xmss_shake256_256_finalize, digest, message,
+    return generic_digest(xmss_shake256_256_init, xmss_shake256_256_update, xmss_shake256_256_finalize, digest, message,
         message_length);
 }
 
@@ -156,11 +161,11 @@ static inline void shake256_256_digest(XmssValue256 *const digest, const uint8_t
  * @details
  * This is the specialization for the SHAKE256/256 algorithm using the generic interface.
  */
-static inline void shake256_256_native_digest(XmssNativeValue256 *const native_digest, const uint32_t *const words,
+static inline XmssError shake256_256_native_digest(XmssNativeValue256 *const native_digest, const uint32_t *const words,
     const size_t word_count)
 {
-    generic_native_digest(xmss_shake256_256_init, xmss_shake256_256_update, xmss_shake256_256_finalize, native_digest,
-        words, word_count);
+    return generic_native_digest(xmss_shake256_256_init, xmss_shake256_256_update, xmss_shake256_256_finalize,
+        native_digest, words, word_count);
 }
 
 #endif /* XMSS_ENABLE_SIGNING */

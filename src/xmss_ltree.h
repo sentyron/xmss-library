@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Pepijn Westen
@@ -35,9 +35,11 @@
  * @param[in,out]   pk              The public key, which will be overwritten during compression.
  * @param[in,out]   adrs            The adrs structure for this ltree operation. Address type must be set by caller.
  * @param[in]       seed            The public seed in native-endian form.
+ * @retval #XMSS_OKAY   Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
  */
 LIBXMSS_STATIC
-void xmss_ltree(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *output, WotspPublicKey *pk, ADRS *adrs,
+XmssError xmss_ltree(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *output, WotspPublicKey *pk, ADRS *adrs,
     const XmssNativeValue256 *seed);
 
 #endif /* !XMSS_XMSS_LTREE_H_INCLUDED */

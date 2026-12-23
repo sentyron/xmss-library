@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2022 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2022-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Thomas Schaap
@@ -9,6 +9,10 @@
  * @file
  * @brief
  * Public API for the XMSS signing library.
+ *
+ * Despite many functions in this library listing #XMSS_ERR_FAULT_DETECTED as a possible return value, the signing
+ * library is *not* fault-injection-tolerant. The return value can still occur, as *some* faults *may* be detected. The
+ * majority of these will be simple single-bit errors that would cause corruption if allowed to persist.
  */
 
 #pragma once
@@ -606,6 +610,24 @@ XmssError xmss_verify_public_key(const XmssPublicKeyInternalBlob *pub_key,
 
 /**
  * @brief
+ * Extract the XMSS parameter set for which a private key was generated.
+ *
+ * @details
+ * This function can be used to bootstrap library initialization when using a previously stored private key.
+ *
+ * @param[out] parameter_set    The parameter set for which the private key was generated.
+ * @param[in] private_key       The private key part to extract the parameter set from.
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_NULL_POINTER   A NULL pointer was passed.
+ * @retval #XMSS_ERR_INVALID_BLOB   `private_key` contains invalid data.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
+ */
+XmssError xmss_get_parameter_set_in_private_key_stateless(XmssParameterSetOID *parameter_set,
+    const XmssPrivateKeyStatelessBlob *private_key);
+
+/**
+ * @brief
  * Verify the validity and integrity of a stateless private key part.
  *
  * @details
@@ -658,6 +680,24 @@ XmssError xmss_verify_private_key_stateless(const XmssPrivateKeyStatelessBlob *p
 XmssError xmss_verify_private_key_stateful(const XmssPrivateKeyStatefulBlob *key_usage,
     const XmssPrivateKeyStatelessBlob *private_key, const XmssKeyContext *key_context,
     const XmssSigningContext *signing_context);
+
+/**
+ * @brief
+ * Extract the XMSS parameter set for which a public key was generated.
+ *
+ * @details
+ * This function can be used to bootstrap library initialization when using a previously stored public key.
+ *
+ * @param[out] parameter_set    The parameter set for which the public key was generated.
+ * @param[in] pub_key           The public key to extract the parameter set from.
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_NULL_POINTER   A NULL pointer was passed.
+ * @retval #XMSS_ERR_INVALID_BLOB   `pub_key` contains invalid data.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
+ */
+XmssError xmss_get_parameter_set_in_public_key(XmssParameterSetOID* parameter_set,
+    const XmssPublicKeyInternalBlob *pub_key);
 
 /**
  * @brief
@@ -719,5 +759,41 @@ XmssError xmss_export_public_key(XmssPublicKey *exported_pub_key, const XmssKeyC
  *                                      public key as is loaded in key_context.
  */
 XmssError xmss_verify_exported_public_key(const XmssPublicKey *exported_pub_key, const XmssKeyContext *key_context);
+
+/**
+ * @brief
+ * Derive an exported public key from a stored private key and public key.
+ *
+ * @details
+ * This rewrites a stored private and public key to an exported public key without the need to initialize the library
+ * and load the keys.
+ *
+ * @param[out] exported_pub_key The exported public key to verify.
+ * @param[in] private_key       The stateless private key part to export the SEED from .
+ * @param[in] pub_key           The public key blob to export the ROOT from.
+ * @retval #XMSS_OKAY                   Success.
+ * @retval #XMSS_ERR_NULL_POINTER       A NULL pointer was passed.
+ * @retval #XMSS_ERR_INVALID_BLOB       `private_key` or `pub_key` contains invalid data.
+ * @retval #XMSS_ERR_ARGUMENT_MISMATCH  `private_key` and `pub_key` were not generated for the same parameter set.
+ * @retval #XMSS_ERR_FAULT_DETECTED     A bit error was detected.
+ *                                      (Note that bit errors can also cause different errors or segfaults.)
+ */
+XmssError xmss_export_public_key_from_stored_keys(XmssPublicKey *exported_pub_key,
+    const XmssPrivateKeyStatelessBlob *private_key, const XmssPublicKeyInternalBlob *pub_key);
+
+/**
+ * @brief
+ * Extract the XMSS parameter set for which an exported public key was generated.
+ *
+ * @param[out] parameter_set    The parameter set for which the public key was generated.
+ * @param[in] exported_pub_key  The exported public key to extract the parameter set from.
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_NULL_POINTER   A NULL pointer was passed.
+ * @retval #XMSS_ERR_INVALID_BLOB   `public_key` contains invalid data.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
+ */
+XmssError xmss_get_parameter_set_in_exported_public_key(XmssParameterSetOID *parameter_set,
+    const XmssPublicKey *exported_pub_key);
 
 #endif /* !XMSS_SIGNING_H_INCLUDED */

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2024 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2024-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Frans van Dorsselaer
@@ -38,7 +38,7 @@ static const uint32_t K[64] = {
 };
 
 
-void xmss_sha256_process_block(XmssNativeValue256 *const Hi, const uint32_t *const Mi)
+XmssError xmss_sha256_process_block(XmssNativeValue256 *const Hi, const uint32_t *const Mi)
 {
     /*
      * See: NIST FIPS 180-4, Section 6.2.2.
@@ -77,4 +77,6 @@ void xmss_sha256_process_block(XmssNativeValue256 *const Hi, const uint32_t *con
     /* 4. Compute the next iteration of the intermediate hash value */
     vst1q_u32(Hi->data, vaddq_u32(Hi_SIMD[0], abcd));
     vst1q_u32(Hi->data + 4, vaddq_u32(Hi_SIMD[1], efgh));
+
+    return XMSS_OKAY;
 }

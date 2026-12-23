@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Frans van Dorsselaer
@@ -620,8 +620,12 @@ typedef union XmssHMsgCtx {
  *
  * @param[out] native_digest   The output of the XMSS F(KEY,M) hash function in native form.
  * @param[in] input   The input parameters to the XMSS F(KEY,M) hash function as a single, optimized structure.
+ *
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
-typedef void (*prototype_F)(XmssNativeValue256 *native_digest, const Input_F *input);
+typedef XmssError (*prototype_F)(XmssNativeValue256 *native_digest, const Input_F *input);
 
 /**
  * @brief
@@ -632,8 +636,12 @@ typedef void (*prototype_F)(XmssNativeValue256 *native_digest, const Input_F *in
  *
  * @param[out] native_digest   The output of the XMSS H(KEY,M) hash function in native form.
  * @param[in] input   The input parameters to the XMSS H(KEY,M) hash function as a single, optimized structure.
+ *
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
-typedef void (*prototype_H)(XmssNativeValue256 *native_digest, const Input_H *input);
+typedef XmssError (*prototype_H)(XmssNativeValue256 *native_digest, const Input_H *input);
 
 /**
  * @brief
@@ -646,8 +654,12 @@ typedef void (*prototype_H)(XmssNativeValue256 *native_digest, const Input_H *in
  *
  * @param[out] ctx  Context holding the intermediate state of the hash calculation.
  * @param[in] input     Input to the XMSS H_msg() hash function, excluding the message.
+ *
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
-typedef void (*prototype_H_msg_init)(XmssHMsgCtx *ctx, const Input_H_msg *input);
+typedef XmssError (*prototype_H_msg_init)(XmssHMsgCtx *ctx, const Input_H_msg *input);
 
 /**
  * @brief
@@ -657,14 +669,19 @@ typedef void (*prototype_H_msg_init)(XmssHMsgCtx *ctx, const Input_H_msg *input)
  * When fault injection tolerance is required, provide a non-NULL `part_verify` parameter. After this function
  * completes successfully, compare the value returned in `*part_verify` with the original message `part` pointer.
  *
- * @param[in,out]   ctx         Context holding the intermediate state of the hash calculation.
- * @param[in]       part        Next part of the message; may be NULL if and only if part_length is 0.
- * @param[in]       part_length Length of part in bytes.
- * @param[out]      part_verify (optional, may be NULL) Outputs a copy of `part` to verify the correct message was
- *                              processed. This can be used to mitigate fault injections.
+ * @param[in,out] ctx               Context holding the intermediate state of the hash calculation.
+ * @param[in]     part              Next part of the message; may be NULL if and only if part_length is 0.
+ * @param[in]     part_length       Length of part in bytes.
+ * @param[out]    part_verify       (optional, may be NULL) Outputs a copy of `part` to verify the correct message was
+ *                                  processed. This can be used to mitigate fault injections.
+ * @param[out]    bytes_processed   Optional pointer to pass which will output the number of bytes that were processed.
+ *
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
-typedef void (*prototype_H_msg_update)(XmssHMsgCtx *ctx, const uint8_t *part, size_t part_length,
-    const uint8_t *volatile *part_verify);
+typedef XmssError (*prototype_H_msg_update)(XmssHMsgCtx *ctx, const uint8_t *part, size_t part_length,
+    const uint8_t *volatile *part_verify, volatile size_t *bytes_processed);
 
 /**
  * @brief
@@ -672,8 +689,12 @@ typedef void (*prototype_H_msg_update)(XmssHMsgCtx *ctx, const uint8_t *part, si
  *
  * @param[out] native_digest    The output of the XMSS H_msg(KEY,M) hash function in native form.
  * @param[in] ctx   Context holding the intermediate state of the hash calculation.
+ *
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
-typedef void (*prototype_H_msg_finalize)(XmssNativeValue256 *native_digest, XmssHMsgCtx *ctx);
+typedef XmssError (*prototype_H_msg_finalize)(XmssNativeValue256 *native_digest, XmssHMsgCtx *ctx);
 
 /**
  * @brief
@@ -686,8 +707,12 @@ typedef void (*prototype_H_msg_finalize)(XmssNativeValue256 *native_digest, Xmss
  *
  * @param[out] native_digest   The output of the XMSS PRF(KEY,M) hash function in native form.
  * @param[in] input   The input parameters to the XMSS PRF(KEY,M) hash function as a single, optimized structure.
+ *
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
-typedef void (*prototype_PRF)(XmssNativeValue256 *native_digest, const Input_PRF *input);
+typedef XmssError (*prototype_PRF)(XmssNativeValue256 *native_digest, const Input_PRF *input);
 
 #if XMSS_ENABLE_SIGNING
 
@@ -702,8 +727,12 @@ typedef void (*prototype_PRF)(XmssNativeValue256 *native_digest, const Input_PRF
  *
  * @param[out] native_digest   The output of the XMSS PRFkeygen(KEY,M) hash function in native form.
  * @param[in] input   The input parameters to the XMSS PRFkeygen(KEY,M) hash function as a single, optimized structure.
+ *
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
-typedef void (*prototype_PRFkeygen)(XmssNativeValue256 *native_digest, const Input_PRFkeygen *input);
+typedef XmssError (*prototype_PRFkeygen)(XmssNativeValue256 *native_digest, const Input_PRFkeygen *input);
 
 /**
  * @brief
@@ -722,8 +751,12 @@ typedef void (*prototype_PRFkeygen)(XmssNativeValue256 *native_digest, const Inp
  * @param[out] native_digest   The output of the index obfuscation PRFindex(KEY,M) hash function in native form.
  * @param[in] input   The input parameters to the index obfuscation PRFindex(KEY,M) hash function as a single,
  *                    optimized structure.
+ *
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
-typedef void (*prototype_PRFindex)(XmssNativeValue256 *native_digest, const Input_PRFindex *input);
+typedef XmssError (*prototype_PRFindex)(XmssNativeValue256 *native_digest, const Input_PRFindex *input);
 
 /**
  * @brief
@@ -732,8 +765,12 @@ typedef void (*prototype_PRFindex)(XmssNativeValue256 *native_digest, const Inpu
  * @param[out] digest   The output digest.
  * @param[in] message   Input message; may be NULL if and only if message_length is 0.
  * @param[in] message_length   Input message length in bytes.
+ *
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
-typedef void (*prototype_digest)(XmssValue256 *digest, const uint8_t *message, size_t message_length);
+typedef XmssError (*prototype_digest)(XmssValue256 *digest, const uint8_t *message, size_t message_length);
 
 /**
  * @brief
@@ -742,8 +779,12 @@ typedef void (*prototype_digest)(XmssValue256 *digest, const uint8_t *message, s
  * @param[out] native_digest   The output digest.
  * @param[in] words            Input data; may be NULL if and only if data_count is 0.
  * @param[in] word_count       The number of data words.
+ *
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
-typedef void (*prototype_native_digest)(XmssNativeValue256 *native_digest, const uint32_t *words, size_t word_count);
+typedef XmssError (*prototype_native_digest)(XmssNativeValue256 *native_digest, const uint32_t *words, size_t word_count);
 
 #endif /* XMSS_ENABLE_SIGNING */
 

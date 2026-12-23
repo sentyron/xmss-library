@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Max Fillinger
@@ -37,7 +37,8 @@ static bool test_chain_with_sha256(void)
     prepare_input_prf_for_chain(&input_prf, &prf_seed, 0);
     DEFINE_HASH_FUNCTIONS;
     INITIALIZE_HASH_FUNCTIONS(XMSS_PARAM_SHA2_10_256);
-    chain(HASH_FUNCTIONS &output, &input_prf, &input, 2, 3);
+    volatile uint_fast8_t chain_steps = 0;
+    chain(HASH_FUNCTIONS &output, &chain_steps, &input_prf, &input, 2, 3);
 
     /* Expected output calculated with Frans' C# implementation: github.com/dorssel/dotnet-xmss. */
     const XmssNativeValue256 expected_output = { {
@@ -65,7 +66,8 @@ static bool test_chain_with_shake256_256(void)
     prepare_input_prf_for_chain(&input_prf, &prf_seed, 0);
     DEFINE_HASH_FUNCTIONS;
     INITIALIZE_HASH_FUNCTIONS(XMSS_PARAM_SHAKE256_10_256);
-    chain(HASH_FUNCTIONS &output, &input_prf, &input, 2, 3);
+    volatile uint_fast8_t chain_steps = 0;
+    chain(HASH_FUNCTIONS &output, &chain_steps, &input_prf, &input, 2, 3);
 
     /* Expected output calculated with Frans' C# implementation: github.com/dorssel/dotnet-xmss. */
     const XmssNativeValue256 expected_output = { {

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Frans van Dorsselaer
@@ -151,6 +151,7 @@ static bool test_H_msg_length(size_t message_length)
 #   define test_r test_blob_32_1
 #   define test_Root test_blob_32_2
     const uint32_t test_idx_sig = 0x12345678;
+    size_t bytes_processed = 0;
     uint8_t *test_message = malloc(message_length);
     for (size_t i = 0; i < message_length; ++i) {
         /**
@@ -170,9 +171,10 @@ static bool test_H_msg_length(size_t message_length)
 
     XmssHMsgCtx ctx;
     XmssNativeValue256 native_digest;
-    xmss_H_msg_init(HASH_FUNCTIONS &ctx, &input);
-    xmss_H_msg_update(HASH_FUNCTIONS &ctx, test_message, message_length, NULL);
-    xmss_H_msg_finalize(HASH_FUNCTIONS &native_digest, &ctx);
+    (void)xmss_H_msg_init(HASH_FUNCTIONS &ctx, &input);
+    (void)xmss_H_msg_update(HASH_FUNCTIONS &ctx, test_message, message_length, NULL, &bytes_processed);
+
+    (void)xmss_H_msg_finalize(HASH_FUNCTIONS &native_digest, &ctx);
     XmssValue256 digest;
     native_to_big_endian_256(&digest, &native_digest);
 
@@ -197,7 +199,7 @@ static bool test_H_msg_length(size_t message_length)
     free(test_message);
     free(verification_message);
 
-    return memcmp(&digest, &verification_digest, sizeof(XmssValue256)) == 0;
+    return memcmp(&digest, &verification_digest, sizeof(XmssValue256)) == 0 && bytes_processed == message_length;
 
 #   undef test_r
 #   undef test_Root
@@ -232,7 +234,7 @@ static bool test_PRF(void)
     /* Test */
 
     XmssNativeValue256 native_digest;
-    xmss_PRF(HASH_FUNCTIONS &native_digest, &input);
+    (void)xmss_PRF(HASH_FUNCTIONS &native_digest, &input);
     XmssValue256 digest;
     native_to_big_endian_256(&digest, &native_digest);
 
@@ -276,7 +278,7 @@ static bool test_PRFkeygen(void)
 
     XmssNativeValue256 native_digest;
     XmssValue256 digest;
-    xmss_PRFkeygen(HASH_FUNCTIONS &native_digest, &input);
+    (void)xmss_PRFkeygen(HASH_FUNCTIONS &native_digest, &input);
     native_to_big_endian_256(&digest, &native_digest);
 
     /*
@@ -317,7 +319,7 @@ static bool test_PRFindex(void)
 
     XmssNativeValue256 native_digest;
     XmssValue256 digest;
-    xmss_PRFindex(HASH_FUNCTIONS &native_digest, &input);
+    (void)xmss_PRFindex(HASH_FUNCTIONS &native_digest, &input);
     native_to_big_endian_256(&digest, &native_digest);
 
     /*

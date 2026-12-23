@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Max Fillinger
@@ -115,9 +115,9 @@ static bool test_rand_hash_with_sha256(void)
 
     DEFINE_HASH_FUNCTIONS;
     INITIALIZE_HASH_FUNCTIONS(XMSS_PARAM_SHA2_10_256);
-    xmss_ltree(HASH_FUNCTIONS &output, &public_key, (ADRS*)adrs, &seed);
+    bool success = XMSS_OKAY == xmss_ltree(HASH_FUNCTIONS &output, &public_key, (ADRS*)adrs, &seed);
 
-    const bool success = memcmp(&output, &expected_output, sizeof(XmssNativeValue256)) == 0;
+    success &= memcmp(&output, &expected_output, sizeof(XmssNativeValue256)) == 0;
     printf("rand hash function test %s for SHA256!\n", success ? "succeeded" : "failed");
     if (!success) {
         print_output(&output, &expected_output);
@@ -214,9 +214,9 @@ static bool test_rand_hash_with_shake256_256(void)
 
     DEFINE_HASH_FUNCTIONS;
     INITIALIZE_HASH_FUNCTIONS(XMSS_PARAM_SHAKE256_10_256);
-    xmss_ltree(HASH_FUNCTIONS &output, &public_key, (ADRS*)adrs, &seed);
+    bool success = XMSS_OKAY == xmss_ltree(HASH_FUNCTIONS &output, &public_key, (ADRS*)adrs, &seed);
 
-    const bool success = memcmp(&output, &expected_output, sizeof(XmssNativeValue256)) == 0;
+    success &= memcmp(&output, &expected_output, sizeof(XmssNativeValue256)) == 0;
     printf("rand hash function test %s for SHAKE256_256!\n", success ? "succeeded" : "failed");
     if (!success) {
         print_output(&output, &expected_output);

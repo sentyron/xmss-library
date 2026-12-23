@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+# SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
 # SPDX-License-Identifier: MIT
 
 set(XMSS_HEADER_FILES
@@ -17,12 +17,20 @@ set(XMSS_HEADER_FILES
     version.h
     ${CMAKE_CURRENT_BINARY_DIR}/xmss_config.h
 )
+# Add compiler-specific headers
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    list(APPEND XMSS_HEADER_FILES freestanding.h)
+endif()
 
 # Ensure that all header files are included.
 # Note that while it's discouraged to use GLOB to gather source files, it's fine to use it as a late check like this.
 file(GLOB DETECTED_HEADER_FILES LIST_DIRECTORIES false RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} *.h)
 # Exclude template files
 list(FILTER DETECTED_HEADER_FILES EXCLUDE REGEX ".*\.in\.h")
+# Exclude headers that require a specific compiler
+if(NOT CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    list(FILTER DETECTED_HEADER_FILES EXCLUDE REGEX "freestanding\.h")
+endif()
 # Exclude generated xmss_config.h, in case building in-tree
 list(REMOVE_ITEM DETECTED_HEADER_FILES xmss_config.h)
 foreach(HEADER ${DETECTED_HEADER_FILES})

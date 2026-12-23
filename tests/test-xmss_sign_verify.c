@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Pepijn Westen
@@ -82,9 +82,25 @@ static bool sign_verify_test(XmssParameterSetOID test_parameter_set)
     success = success && XMSS_OKAY == xmss_verification_update(&verification_ctx, message.data, message.data_size,
         &part_verify);
     success = success && part_verify == message.data;
-    success = success && XMSS_OKAY == xmss_verification_check(&verification_ctx, &exported_public_key);
+    success = success && XMSS_OKAY == xmss_verification_check(&verification_ctx, &exported_public_key,
+        message.data_size);
     // redundant, for fault tolerance
-    success = success && XMSS_OKAY == xmss_verification_check(&verification_ctx, &exported_public_key);
+    success = success && XMSS_OKAY == xmss_verification_check(&verification_ctx,
+        &exported_public_key, message.data_size);
+
+    // Check that we can extract the leaf from the signature, then sign again to get a non-0 leaf in the signature
+    uint32_t leaf_index = 0xffff;
+    success = success && XMSS_OKAY == xmss_leaf_index_of_signature(&leaf_index, signature);
+    success = success && 0 == leaf_index;
+
+    success = success && XMSS_OKAY == xmss_request_future_signatures(&stateful_blob, key_context, 1);
+    free(signature_blob);
+    signature_blob = NULL;
+    success = success && XMSS_OKAY == xmss_sign_message(&signature_blob, key_context, &message);
+
+    leaf_index = 0xffff;
+    success = success && XMSS_OKAY == xmss_leaf_index_of_signature(&leaf_index, signature);
+    success = success && 1 == leaf_index;
 
     // Verify message with different "corner case" part sizes (block size SHA256: 64, SHAKE256/256: 136)
     // We'll test every combination of first part size + part size for the remainder (i.e., this is 400+ test cases).
@@ -140,9 +156,11 @@ static bool sign_verify_test(XmssParameterSetOID test_parameter_set)
                 // size of the remaining parts, if any
                 part_size = part_sizes[other_index];
             }
-            success = success && XMSS_OKAY == xmss_verification_check(&verification_ctx, &exported_public_key);
+            success = success && XMSS_OKAY == xmss_verification_check(&verification_ctx, &exported_public_key,
+                sizeof(message_buffer));
             // redundant, for fault tolerance
-            success = success && XMSS_OKAY == xmss_verification_check(&verification_ctx, &exported_public_key);
+            success = success && XMSS_OKAY == xmss_verification_check(&verification_ctx, &exported_public_key,
+                sizeof(message_buffer));
         }
     }
 

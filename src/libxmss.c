@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Frans van Dorsselaer
@@ -27,6 +27,9 @@
 #include "libxmss.h"
 
 #include "config.h"
+
+#include "libc.c"
+#include "zeroize.c"
 
 /*
  * Note that we do not explicitly include the following source files:
@@ -69,7 +72,6 @@
 #include "errors.c"
 
 #if XMSS_ENABLE_SIGNING
-#   include "zeroize.c"
 #   include "wotsp_signing.c"
 #   include "xmss_tree.c"
 #   include "index_permutation.c"

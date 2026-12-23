@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2024 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2024-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Frans van Dorsselaer
@@ -43,9 +43,10 @@ static inline void reference_digest(XmssValue256 *const digest, const uint8_t *c
 #   if XMSS_ENABLE_SHA256_GENERIC
 
     // Produce a generic digest from the generic primitives.
-    void *context = xmss_sha256_init();
-    xmss_sha256_update(context, message, message_length);
-    xmss_sha256_finalize(context, digest);
+    void *context = NULL;
+    (void)xmss_sha256_init(&context);
+    (void)xmss_sha256_update(context, message, message_length, NULL);
+    (void)xmss_sha256_finalize(context, digest);
 
 #   else
 
@@ -61,7 +62,7 @@ static inline void reference_digest(XmssValue256 *const digest, const uint8_t *c
 
     // Produce a generic digest from the generic primitives.
     void *context = xmss_shake256_256_init();
-    xmss_shake256_256_update(context, message, message_length);
+    xmss_shake256_256_update(context, message, message_length, NULL);
     xmss_shake256_256_finalize(context, digest);
 
 #   else

@@ -1,6 +1,6 @@
 /*
  * SPDX-FileCopyrightText: 2015 Markku-Juhani O. Saarinen
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Frans van Dorsselaer
@@ -37,7 +37,6 @@
  */
 
 #include <assert.h>
-#include <string.h>
 
 #include "config.h"
 
@@ -54,24 +53,27 @@
 #   include "types.h"
     // Forward-declare our implementation as static before including the public header.
     LIBXMSS_STATIC
-    void xmss_sponge_absorb(uint64_t *A, uint_fast8_t offset, const uint8_t *bytes, uint_fast8_t byte_count);
+    XmssError xmss_sponge_absorb(uint64_t *A, uint_fast8_t offset, const uint8_t *bytes, uint_fast8_t byte_count);
     LIBXMSS_STATIC
-    void xmss_sponge_absorb_native(uint64_t *A, const uint32_t *words, uint_fast8_t word_count);
+    XmssError xmss_sponge_absorb_native(uint64_t *A, const uint32_t *words, uint_fast8_t word_count);
 #   if XMSS_ENABLE_SIGNING
     LIBXMSS_STATIC
-    void xmss_sponge_squeeze(XmssValue256 *digest, const uint64_t *A);
+    XmssError xmss_sponge_squeeze(XmssValue256 *digest, const uint64_t *A);
 #   endif
     LIBXMSS_STATIC
-    void xmss_sponge_squeeze_native(XmssNativeValue256 *native_digest, const uint64_t *A);
+    XmssError xmss_sponge_squeeze_native(XmssNativeValue256 *native_digest, const uint64_t *A);
     LIBXMSS_STATIC
-    void xmss_keccak_p_1600_24(uint64_t *A);
+    XmssError xmss_keccak_p_1600_24(uint64_t *A);
 #endif
 
 #include "override_shake256_256_internal.h"
 
+#include "libc.h"
+
 LIBXMSS_STATIC
-void xmss_sponge_absorb(uint64_t *const A, const uint_fast8_t offset, const uint8_t *bytes, uint_fast8_t byte_count)
+XmssError xmss_sponge_absorb(uint64_t *const A, const uint_fast8_t offset, const uint8_t *bytes, uint_fast8_t byte_count)
 {
+    volatile XmssError return_value = XMSS_ERR_FAULT_DETECTED;
     /* Block size of SHAKE256/256 is 136 bytes. */
     assert(A != NULL);
     assert(offset < 136);
@@ -81,14 +83,24 @@ void xmss_sponge_absorb(uint64_t *const A, const uint_fast8_t offset, const uint
     assert((size_t)offset + byte_count <= 136);
 
     uint8_t *S = (uint8_t *)A + offset;
-    for (; byte_count > 0; --byte_count, ++bytes) {
+    volatile uint_fast8_t byte_count_copy = byte_count;
+    for (; byte_count_copy > 0; --byte_count_copy, ++bytes) {
         *S++ ^= *bytes;
     }
+
+    if (byte_count_copy == 0) {
+        return_value = XMSS_OKAY;
+    }
+    if (byte_count_copy != 0) {
+        return_value = XMSS_ERR_FAULT_DETECTED;
+    }
+    return return_value;
 }
 
 LIBXMSS_STATIC
-void xmss_sponge_absorb_native(uint64_t *const A, const uint32_t *words, uint_fast8_t word_count)
+XmssError xmss_sponge_absorb_native(uint64_t *const A, const uint32_t *words, uint_fast8_t word_count)
 {
+    volatile XmssError return_value = XMSS_ERR_FAULT_DETECTED;
     /* Block size of SHAKE256/256 is 136 bytes == 34 words. */
     assert(A != NULL);
     assert(words != NULL);
@@ -96,19 +108,29 @@ void xmss_sponge_absorb_native(uint64_t *const A, const uint32_t *words, uint_fa
     assert(word_count <= 34);
 
     uint8_t *S = (uint8_t *)A;
-    for (; word_count > 0; --word_count, ++words) {
+    volatile uint_fast8_t word_count_copy = word_count;
+    for (; word_count_copy > 0; --word_count_copy, ++words) {
         *S++ ^= (uint8_t)(*words >> 24);
         *S++ ^= (uint8_t)(*words >> 16);
         *S++ ^= (uint8_t)(*words >> 8);
         *S++ ^= (uint8_t)*words;
     }
+
+    if (word_count_copy == 0) {
+        return_value = XMSS_OKAY;
+    }
+    if (word_count_copy != 0) {
+        return_value = XMSS_ERR_FAULT_DETECTED;
+    }
+    return return_value;
 }
 
 #if XMSS_ENABLE_SIGNING
 
 LIBXMSS_STATIC
-void xmss_sponge_squeeze(XmssValue256 *const digest, const uint64_t *const A)
+XmssError xmss_sponge_squeeze(XmssValue256 *const digest, const uint64_t *const A)
 {
+    volatile XmssError return_value = XMSS_ERR_FAULT_DETECTED;
     assert(digest != NULL);
     assert(A != NULL);
 
@@ -117,22 +139,43 @@ void xmss_sponge_squeeze(XmssValue256 *const digest, const uint64_t *const A)
      *
      * Note that sizeof(XmssValue256) == d / 8 == 32 < r / 8 == 136.
      */
-    memcpy(digest, A, sizeof(XmssValue256));
+    libc_memcpy(digest, A, sizeof(XmssValue256));
+
+    /*
+        The memcpy is strictly speaking skippable. But then the attacker would just glitch SHAKE into producing
+        semi-uncontrollable garbage based on (broken) internal state. Successful attacks based on skipping allow
+        attackers to bypass entire steps or skip over data blocks, but skipping here will only alter/corrupt the output
+        hash for a given block of data. Using that as the basis for an attack is akin to finding a usable hash
+        collision.
+    */
+    return_value = XMSS_OKAY;
+    return return_value;
 }
 
 #endif
 
 LIBXMSS_STATIC
-void xmss_sponge_squeeze_native(XmssNativeValue256 *const native_digest, const uint64_t *const A)
+XmssError xmss_sponge_squeeze_native(XmssNativeValue256 *const native_digest, const uint64_t *const A)
 {
+    volatile XmssError return_value = XMSS_ERR_FAULT_DETECTED;
     assert(native_digest != NULL);
     assert(A != NULL);
 
     uint8_t *S = (uint8_t *)A;
     uint32_t *digest_word = native_digest->data;
-    for (unsigned int i = 0; i < XMSS_VALUE_256_WORDS; ++i, ++digest_word, S += 4) {
+    volatile unsigned int i = 0;
+    for (; i < XMSS_VALUE_256_WORDS; ++i, ++digest_word, S += 4) {
         *digest_word = ((uint32_t)S[0] << 24) | ((uint32_t)S[1] << 16) | ((uint32_t)S[2] << 8) | S[3];
     }
+    volatile unsigned int expected_i = XMSS_VALUE_256_WORDS;
+
+    if (i == expected_i) {
+        return_value = XMSS_OKAY;
+    }
+    if (i != expected_i) {
+        return_value = XMSS_ERR_FAULT_DETECTED;
+    }
+    return return_value;
 }
 
 /**
@@ -247,8 +290,9 @@ static void byte_swap_if_required(uint64_t *const A)
 }
 
 LIBXMSS_STATIC
-void xmss_keccak_p_1600_24(uint64_t *const A)
+XmssError xmss_keccak_p_1600_24(uint64_t *const A)
 {
+    volatile XmssError return_value = XMSS_ERR_FAULT_DETECTED;
     assert(A != NULL);
 
     /* For performance reasons, the local variables are defined uninitialized and not explicitly set to 0. */
@@ -260,7 +304,8 @@ void xmss_keccak_p_1600_24(uint64_t *const A)
     byte_swap_if_required(A);
 
     /* See NIST FIPS 202, Section 3.3, Algorithm 7, Step 2 */
-    for (unsigned int ir = 0; ir < nr; ++ir) {
+    volatile unsigned int ir = 0;
+    for (; ir < nr; ++ir) {
 
         /* See NIST FIPS 202, Section 3.2.1, Algorithm 1, theta */
 #ifndef DOXYGEN
@@ -299,6 +344,15 @@ void xmss_keccak_p_1600_24(uint64_t *const A)
         /* See NIST FIPS 202, Section 3.2.5, Algorithm 6, iota */
         A[0] ^= keccak_f_round_constants[ir];
     }
+    volatile unsigned int expected_ir = nr;
 
     byte_swap_if_required(A);
+
+    if (ir == expected_ir) {
+        return_value = XMSS_OKAY;
+    }
+    if (ir != expected_ir) {
+        return_value = XMSS_ERR_FAULT_DETECTED;
+    }
+    return return_value;
 }

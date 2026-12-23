@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2022 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2022 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Thomas Schaap
@@ -258,7 +258,7 @@ XMSS_STATIC_ASSERT(sizeof(XmssSignatureBlob) + sizeof(XmssSignature) + 16 * size
     == XMSS_SIGNATURE_BLOB_SIZE(XMSS_PARAM_SHA2_16_256), "XMSS_SIGNATURE_BLOB_SIZE mismatch");
 
 /** @brief Size of an XmssVerificationContext. */
-#define XMSS_VERIFICATION_CONTEXT_SIZE (4 + 4 + 8 + 8 + 200 + 8 + 32)
+#define XMSS_VERIFICATION_CONTEXT_SIZE (4 + 4 + 8 + 8 + 200 + 8 + 32 + 8)
 
 /**
  * @brief

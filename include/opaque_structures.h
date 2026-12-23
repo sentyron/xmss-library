@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2022 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2022 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Thomas Schaap

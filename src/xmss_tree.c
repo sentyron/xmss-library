@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Pepijn Westen
@@ -12,11 +12,11 @@
  */
 
 #include <assert.h>
-#include <string.h>
 
 #include "xmss_tree.h"
 
 #include "endianness.h"
+#include "fault_detection_helpers.h"
 #include "rand_hash.h"
 #include "signing_private.h"
 #include "types.h"
@@ -69,6 +69,7 @@ typedef struct XmssTreeHashStack {
 XmssError xmss_tree_hash(XmssNativeValue256 *const output, const XmssKeyContext *const key_context,
     const XmssInternalCache *const cache_to_use, const uint32_t start_index, const uint32_t target_node_height)
 {
+    volatile XmssError result = XMSS_UNINITIALIZED;
     XmssTreeHashStack stack = INIT_XMSS_TREE_HASH_STACK;
     /* The tree_hash_state input can largely be reused between the different tree_hash operations.
      * This structure contains both the SEED and the ADRS.
@@ -130,14 +131,18 @@ XmssError xmss_tree_hash(XmssNativeValue256 *const output, const XmssKeyContext 
             /* Generate the public key for the selected leaf. */
             adrs->type = ADRS_type_OTS_Hash_Address;
             adrs->typed.OTS_Hash_Address.OTS_address = start_index + i;
-            wotsp_gen_public_key(&key_context->context, &pk, &key_context->private_stateless.private_key_seed,
-                                &key_context->private_stateless.seed, start_index + i);
+            result = XMSS_ERR_FAULT_DETECTED;
+            result = wotsp_gen_public_key(&key_context->context, &pk, &key_context->private_stateless.private_key_seed,
+                                          &key_context->private_stateless.seed, start_index + i);
+            REDUNDANT_RETURN_ERR(result);
 
             /* Compress the public key using the ltree algorithm. */
             adrs->type = ADRS_type_L_tree_Address;
             adrs->typed.L_tree_Address.L_tree_address = start_index + i;
-            xmss_ltree(HASH_FUNCTIONS_FROM(key_context->context) &node, &pk, adrs,
+            result = XMSS_ERR_FAULT_DETECTED;
+            result = xmss_ltree(HASH_FUNCTIONS_FROM(key_context->context) &node, &pk, adrs,
                     &key_context->private_stateless.seed);
+            REDUNDANT_RETURN_ERR(result);
 
             /* Prepare the state struct for rand_hash computation. */
             adrs->type = ADRS_type_Hash_Tree_Address;
@@ -155,8 +160,10 @@ XmssError xmss_tree_hash(XmssNativeValue256 *const output, const XmssKeyContext 
              */
             adrs->typed.Hash_Tree_Address.tree_index = (adrs->typed.Hash_Tree_Address.tree_index - 1) / 2;
             stack.count -= 1;
-            rand_hash(HASH_FUNCTIONS_FROM(key_context->context) &node, &tree_hash_state,
+            result = XMSS_ERR_FAULT_DETECTED;
+            result = rand_hash(HASH_FUNCTIONS_FROM(key_context->context) &node, &tree_hash_state,
                 &stack.items[stack.count].digest, &node);
+            REDUNDANT_RETURN_ERR(result);
             adrs->typed.Hash_Tree_Address.tree_height += 1;
         }
 
@@ -178,6 +185,7 @@ XmssError xmss_tree_hash(XmssNativeValue256 *const output, const XmssKeyContext 
 XmssError xmss_fill_top_cache(XmssInternalCache *const cache, const XmssKeyContext *const key_context,
     const uint32_t subtree_root_height, const uint32_t subtree_root_index, const uint32_t pre_cached_height)
 {
+    volatile XmssError result = XMSS_UNINITIALIZED;
     /* The tree_hash_state input can largely be reused between the different tree_hash operations.
      * This structure contains both the SEED and the ADRS.
     */
@@ -212,7 +220,9 @@ XmssError xmss_fill_top_cache(XmssInternalCache *const cache, const XmssKeyConte
             XmssNativeValue256 *out = &cache->cache[XMSS_CACHE_ENTRY_OFFSET(cache->cache_type, cache->cache_level,
                 key_context->context.parameter_set, height + 1, index >> 1)];
             adrs->typed.Hash_Tree_Address.tree_index = index >> 1;
-            rand_hash(HASH_FUNCTIONS_FROM(key_context->context) out, &tree_hash_state, left, right);
+            result = XMSS_ERR_FAULT_DETECTED;
+            result = rand_hash(HASH_FUNCTIONS_FROM(key_context->context) out, &tree_hash_state, left, right);
+            REDUNDANT_RETURN_ERR(result);
         }
     }
     return XMSS_OKAY;

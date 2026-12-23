@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Frans van Dorsselaer
@@ -32,6 +32,10 @@
  * ```
  * cmake -DXMSS_SHA256=OverrideInternal
  * ```
+ *
+ * To ensure single-fault tolerance, implementations of these functions should implement their own fault detection and
+ * only return XMSS_OKAY if no faults occurred. The return value of these function is not checked redundantly to not
+ * unduly hinder performance.
  */
 
 #pragma once
@@ -57,7 +61,11 @@
  *
  * @param[in,out] Hi   Intermediate hash value $H_i$ in native form.
  * @param[in] Mi       Message block $M_i$ in native form (uint32_t[16] == 64 bytes).
+ *
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
-void xmss_sha256_process_block(XmssNativeValue256 *Hi, const uint32_t *Mi);
+XmssError xmss_sha256_process_block(XmssNativeValue256 *Hi, const uint32_t *Mi);
 
 #endif /* !XMSS_OVERRIDE_SHA256_INTERNAL_H_INCLUDED */

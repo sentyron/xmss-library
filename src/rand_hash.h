@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Pepijn Westen
@@ -13,9 +13,9 @@
 
 #pragma once
 
-#ifndef XMSS_XMSS_RAND_HASH_H_INCLUDED
+#ifndef XMSS_RAND_HASH_H_INCLUDED
 /** @private @brief Include guard. */
-#define XMSS_XMSS_RAND_HASH_H_INCLUDED
+#define XMSS_RAND_HASH_H_INCLUDED
 
 #include "libxmss.h"
 #include "xmss_hashes.h"
@@ -32,9 +32,12 @@
  *                                  The keyAndMask of the address is written by this function.
  * @param[in]       left            The left input node. May alias with digest_out but not with right.
  * @param[in]       right           The right input node. May alias with digest_out but not with left.
- */
+ *
+ * @retval #XMSS_OKAY   Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+*/
 LIBXMSS_STATIC
-void rand_hash(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *digest_out, Input_PRF *rand_hash_state,
+XmssError rand_hash(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *digest_out, Input_PRF *rand_hash_state,
     const XmssNativeValue256 *left, const XmssNativeValue256 *right);
 
-#endif /* !XMSS_XMSS_RAND_HASH_H_INCLUDED */
+#endif /* !XMSS_RAND_HASH_H_INCLUDED */

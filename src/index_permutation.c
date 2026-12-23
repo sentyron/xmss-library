@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Pepijn Westen
@@ -11,12 +11,11 @@
  * Pseudo-random permutation of an XMSS key's index space.
  */
 #include <assert.h>
-#include <string.h>
 
 #include "index_permutation.h"
-#include "xmss_config.h"
 
 #include "endianness.h"
+#include "fault_detection_helpers.h"
 #include "signing_private.h"
 #include "wotsp.h"
 
@@ -72,15 +71,20 @@ typedef struct ObfuscationRandomContext {
  * @param[in]           hash_functions  The hash functions to use.
  * @param[in,out]       rng_context     The context used for random generation, should be pre-initialized by caller.
  * @param[in]           range           The range from which to generate a selection, must be in [1, UINT32_MAX].
- * @returns a value in the range of [0, range - 1].
-*/
-static uint32_t deterministic_selection(HASH_FUNCTIONS_PARAMETER ObfuscationRandomContext *const rng_context,
-    const uint32_t range)
+ * @param[out]          selection       Set to a value in the range of [0, range - 1].
+ * @retval #XMSS_OKAY   On success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
+ */
+static XmssError deterministic_selection(HASH_FUNCTIONS_PARAMETER ObfuscationRandomContext *const rng_context,
+    const uint32_t range, uint32_t *selection)
 {
     /* Initialize the result to an out-of-band value. */
     uint32_t result = range;
     assert(range > 0);
     assert(rng_context != NULL);
+
+    volatile XmssError return_value = XMSS_UNINITIALIZED;
 
     /*
      * To make a selection without bias, random numbers that are equal to or larger than largest multiple of range that
@@ -90,7 +94,8 @@ static uint32_t deterministic_selection(HASH_FUNCTIONS_PARAMETER ObfuscationRand
 
     while (1) {
         if (rng_context->random_pool_word_size == 0) {
-            xmss_PRFindex(HASH_FUNCTIONS &rng_context->random_pool, &rng_context->prf_index_input);
+            return_value = xmss_PRFindex(HASH_FUNCTIONS &rng_context->random_pool, &rng_context->prf_index_input);
+            REDUNDANT_RETURN_ERR(return_value);
             rng_context->prf_index_input.drbg_counter++;
             rng_context->random_pool_word_size = sizeof(XmssNativeValue256) / sizeof(uint32_t);
         }
@@ -101,7 +106,8 @@ static uint32_t deterministic_selection(HASH_FUNCTIONS_PARAMETER ObfuscationRand
             /* result % range would result in a bias, draw a new random number. */
             continue;
         }
-        return result % range;
+        *selection = result % range;
+        return XMSS_OKAY;
     }
 }
 
@@ -110,6 +116,7 @@ XmssError generate_pseudorandom_permutation(HASH_FUNCTIONS_PARAMETER uint32_t *c
     const XmssNativeValue256 *const SEED)
 {
     const uint32_t max_index = num_elements - 1;
+    volatile XmssError result = XMSS_UNINITIALIZED;
 
     ObfuscationRandomContext rng_context = INITIALIZE_OBFUSCATION_RANDOM_CONTEXT;
 
@@ -125,10 +132,12 @@ XmssError generate_pseudorandom_permutation(HASH_FUNCTIONS_PARAMETER uint32_t *c
         permutation[i] = i;
     }
     /* Perform the Fisher-Yates shuffle. */
+    uint32_t selection = 0;
     for (uint32_t i = 0; i < max_index; i++) {
         uint32_t tmp = permutation[max_index - i];
-        /* select one value  in range [0, max_index - i]. */
-        uint32_t selection = deterministic_selection(HASH_FUNCTIONS &rng_context, max_index - i + 1);
+        /* select one value in range [0, max_index - i]. */
+        result = deterministic_selection(HASH_FUNCTIONS &rng_context, max_index - i + 1, &selection);
+        REDUNDANT_RETURN_ERR(result);
         permutation[max_index - i] = permutation[selection];
         permutation[selection] = tmp;
     }

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Pepijn Westen
@@ -18,9 +18,9 @@ int main(void)
     XmssSigningContext *context_ptr_dynamic = NULL;
 
 #if XMSS_ENABLE_SHA256
-    const uint32_t any_supported_param_set = XMSS_PARAM_SHA2_10_256;
+    const XmssParameterSetOID any_supported_param_set = XMSS_PARAM_SHA2_10_256;
 #else
-    const uint32_t any_supported_param_set = XMSS_PARAM_SHAKE256_10_256;
+    const XmssParameterSetOID any_supported_param_set = XMSS_PARAM_SHAKE256_10_256;
 #endif
     success = success && xmss_context_initialize(&context_ptr_dynamic, any_supported_param_set, realloc, free, NULL);
 
@@ -46,6 +46,11 @@ int main(void)
     /* Test that the generated blobs can be loaded again successfully. */
     success = success && XMSS_OKAY == xmss_load_private_key(&key_context, stateless_blob, stateful_blob,
         context_ptr_dynamic);
+
+    /* Test that information about the blobs can be extracted. */
+    XmssParameterSetOID parameter_set = 0;
+    success = success && XMSS_OKAY == xmss_get_parameter_set_in_private_key_stateless(&parameter_set, stateless_blob);
+    success = success && parameter_set == any_supported_param_set;
 
     xmss_free_key_context(key_context);
     free(stateless_blob);

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Max Fillinger
@@ -13,7 +13,6 @@
 
 #include <assert.h>
 #include <stdint.h>
-#include <string.h>
 
 #include "config.h"
 #include "wotsp_signing.h"
@@ -57,18 +56,22 @@ inline static void prepare_input_prfkeygen(Input_PRFkeygen *const input_prfkeyge
  * @param[in,out] input_prfkeygen   Input_PRFkeygen containing the seeds and ADRS for generating the secret key.
  *                                  This function sets the chain_address in ADRS to i.
  * @param[in]     i                 Index of the secret key block to generate.
+ *
+ * @retval #XMSS_OKAY                On success.
+ * @retval #XMSS_ERR_FAULT_DETECTED  A fault was detected.
  */
-inline static void get_sk_i(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const sk_i,
+inline static XmssError get_sk_i(HASH_FUNCTIONS_PARAMETER XmssNativeValue256 *const sk_i,
     Input_PRFkeygen *const input_prfkeygen, const uint32_t i)
 {
     input_prfkeygen->ADRS.typed.OTS_Hash_Address.chain_address = i;
-    xmss_PRFkeygen(HASH_FUNCTIONS sk_i, input_prfkeygen);
+    return xmss_PRFkeygen(HASH_FUNCTIONS sk_i, input_prfkeygen);
 }
 
-void wotsp_gen_public_key(const XmssSigningContext *const context, WotspPublicKey *const public_key,
+XmssError wotsp_gen_public_key(const XmssSigningContext *const context, WotspPublicKey *const public_key,
     const XmssNativeValue256 *const secret_seed, const XmssNativeValue256 *const public_seed,
     const uint32_t ots_address)
 {
+    volatile XmssError result = XMSS_UNINITIALIZED;
     /*
      * Unlike in RFC-8391, Algorithm 4, we don't have the entire secret key sk ahead of time. Instead, we generate the
      * blocks sk[i] of the secret key as they are needed. Here, we reserve the space to store one 256-bit block of it.
@@ -87,15 +90,24 @@ void wotsp_gen_public_key(const XmssSigningContext *const context, WotspPublicKe
 
     for (uint32_t i = 0; i < LEN; i++) {
         /* Get the next block sk[i] of the secret key. */
-        get_sk_i(HASH_FUNCTIONS_FROM(*context) &sk_i, &input_prfkeygen, i);
+        result = XMSS_UNINITIALIZED;
+        result = get_sk_i(HASH_FUNCTIONS_FROM(*context) &sk_i, &input_prfkeygen, i);
+        REDUNDANT_RETURN_ERR(result);
 
         /* Run W - 1 = 15 steps of the chain function on sk[i]. The result is pk[i] in RFC-8391, Algorithm 4. */
         input_prf.M.ADRS.typed.OTS_Hash_Address.chain_address = i;
-        (void)chain(HASH_FUNCTIONS_FROM(*context) &public_key->hashes[i], &input_prf, &sk_i, 0, W - 1);
+        uint_fast8_t num_steps_done = 0;
+
+        result = XMSS_UNINITIALIZED;
+        result = chain(HASH_FUNCTIONS_FROM(*context) &public_key->hashes[i], &num_steps_done, &input_prf, &sk_i, 0,
+            W - 1);
+        REDUNDANT_RETURN_ERR(result);
     }
 
     context->zeroize(&input_prfkeygen.S_XMSS, sizeof(input_prfkeygen.S_XMSS));
     context->zeroize(&sk_i, sizeof(sk_i));
+
+    return XMSS_OKAY;
 }
 
 XmssError wotsp_sign(const XmssSigningContext *const context, WotspSignature *const signature,
@@ -106,7 +118,7 @@ XmssError wotsp_sign(const XmssSigningContext *const context, WotspSignature *co
      * Variables related to fault detection, not part of the algorithm.
      */
     volatile XmssError result = XMSS_UNINITIALIZED;
-    uint_fast8_t chain_steps = 0;
+    volatile uint_fast8_t chain_steps = 0;
     volatile uint_fast16_t expected_total_chain_steps = 0;
     volatile uint_fast16_t total_chain_steps = 0;
     volatile uint_fast16_t redundant_csum = LEN_1 * (W - 1);
@@ -140,12 +152,15 @@ XmssError wotsp_sign(const XmssSigningContext *const context, WotspSignature *co
      */
     for (uint32_t i = 0; i < LEN_1; i++) {
         msg_i = get_msg_i(message_digest, i);
-        get_sk_i(HASH_FUNCTIONS_FROM(*context) &sk_i, &input_prfkeygen, i);
+        result = XMSS_UNINITIALIZED;
+        result = get_sk_i(HASH_FUNCTIONS_FROM(*context) &sk_i, &input_prfkeygen, i);
+        REDUNDANT_RETURN_ERR(result);
         csum -= msg_i;
 
         /* Run msg[i] steps of the chain function on sk[i] as input. The result is sig[i] in RFC-8391, Algorithm 5. */
         input_prf.M.ADRS.typed.OTS_Hash_Address.chain_address = i;
-        chain_steps = chain(HASH_FUNCTIONS_FROM(*context) &signature->hashes[i], &input_prf, &sk_i, 0, msg_i);
+        chain_steps = 0;
+        result = chain(HASH_FUNCTIONS_FROM(*context) &signature->hashes[i], &chain_steps, &input_prf, &sk_i, 0, msg_i);
 
         /*
          * Fault detection: Check that the number of steps performed in chain() is as expected. Recalculate msg_i to
@@ -155,7 +170,7 @@ XmssError wotsp_sign(const XmssSigningContext *const context, WotspSignature *co
          */
         redundant_msg_i = get_msg_i(message_digest, i);
         redundant_csum -= redundant_msg_i;
-        REDUNDANT_RETURN_IF(chain_steps != redundant_msg_i, XMSS_ERR_FAULT_DETECTED);
+        REDUNDANT_RETURN_IF(chain_steps != redundant_msg_i || result != XMSS_OKAY, XMSS_ERR_FAULT_DETECTED);
         total_chain_steps += chain_steps;
     }
 
@@ -174,10 +189,13 @@ XmssError wotsp_sign(const XmssSigningContext *const context, WotspSignature *co
     assert(csum <= 960);
     for (uint32_t i = LEN_1; i < LEN; i++) {
         msg_i = (uint_fast8_t)(csum >> CSUM_BITSHIFT(i)) & 0x0f;
-        get_sk_i(HASH_FUNCTIONS_FROM(*context) &sk_i, &input_prfkeygen, i);
+        result = XMSS_UNINITIALIZED;
+        result = get_sk_i(HASH_FUNCTIONS_FROM(*context) &sk_i, &input_prfkeygen, i);
+        REDUNDANT_RETURN_ERR(result);
 
         input_prf.M.ADRS.typed.OTS_Hash_Address.chain_address = i;
-        chain_steps = chain(HASH_FUNCTIONS_FROM(*context) &signature->hashes[i], &input_prf, &sk_i, 0, msg_i);
+        chain_steps = 0;
+        result = chain(HASH_FUNCTIONS_FROM(*context) &signature->hashes[i], &chain_steps, &input_prf, &sk_i, 0, msg_i);
 
         /*
          * Fault detection: Check that the number of steps performed in chain() is as expected. Recalculate msg_i to
@@ -186,7 +204,7 @@ XmssError wotsp_sign(const XmssSigningContext *const context, WotspSignature *co
          * This is not part of the algorithm but a countermeasure against fault injection attacks.
          */
         redundant_msg_i = (uint_fast8_t)(csum >> CSUM_BITSHIFT(i)) & 0x0f;
-        REDUNDANT_RETURN_IF(chain_steps != redundant_msg_i, XMSS_ERR_FAULT_DETECTED);
+        REDUNDANT_RETURN_IF(chain_steps != redundant_msg_i || result != XMSS_OKAY, XMSS_ERR_FAULT_DETECTED);
         total_chain_steps += chain_steps;
     }
 

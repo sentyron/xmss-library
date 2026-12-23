@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Pepijn Westen
@@ -36,12 +36,14 @@
 #endif
 
 #if ((__STDC_VERSION__ < 201112L) || defined(__STDC_NO_ATOMICS__)) && !defined(DOXYGEN)
+#   include "libc.h"
+
 /* Behaves like atomic_compare_exchange_strong, without the atomicity. */
 #   define min_sizeof(x, y) ((sizeof(x) < sizeof(y)) ? sizeof(x) : sizeof(y))
 #   define atomic_compare_exchange_strong(obj, expected, desired) \
-        ((memcmp((obj), (expected), min_sizeof(*(obj), *(expected))) == 0) \
-        ? (memcpy((obj), &(desired), sizeof(desired)), (_Bool)1) \
-        : (memcpy((expected), (obj), sizeof(*(obj))), (_Bool)0))
+        ((libc_memcmp((obj), (expected), min_sizeof(*(obj), *(expected))) == 0) \
+        ? (libc_memcpy((obj), &(desired), sizeof(desired)), (_Bool)1) \
+        : (libc_memcpy((expected), (obj), sizeof(*(obj))), (_Bool)0))
 #else
     #include <stdatomic.h>
 #endif

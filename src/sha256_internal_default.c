@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Frans van Dorsselaer
@@ -37,17 +37,17 @@
  * whereas using uint32_t demands that it is in fact 32.
  */
 
-#include <string.h>
-
 #include "libxmss.h"
 #if LIBXMSS
 #   include "types.h"
     // Forward-declare our implementation as static before including the public header.
     LIBXMSS_STATIC
-    void xmss_sha256_process_block(XmssNativeValue256 *Hi, const uint32_t *Mi);
+    XmssError xmss_sha256_process_block(XmssNativeValue256 *Hi, const uint32_t *Mi);
 #endif
 
 #include "override_sha256_internal.h"
+
+#include "libc.h"
 
 /**
  * @brief
@@ -221,7 +221,7 @@ static const uint32_t K[64] = {
 };
 
 LIBXMSS_STATIC
-void xmss_sha256_process_block(XmssNativeValue256 *const Hi, const uint32_t *const Mi)
+XmssError xmss_sha256_process_block(XmssNativeValue256 *const Hi, const uint32_t *const Mi)
 {
     assert(Hi != NULL);
     assert(Mi != NULL);
@@ -240,6 +240,9 @@ void xmss_sha256_process_block(XmssNativeValue256 *const Hi, const uint32_t *con
      * and so we can iterate over them in a loop.
      */
     uint32_t working_variables[8];
+
+    /* Make the return value volatile so it can't be optimized away. */
+    volatile XmssError return_value = XMSS_ERR_FAULT_DETECTED;
 #ifndef DOXYGEN
 #define a working_variables[0]
 #define b working_variables[1]
@@ -252,16 +255,17 @@ void xmss_sha256_process_block(XmssNativeValue256 *const Hi, const uint32_t *con
 #endif
 
     /* 1. Prepare the message schedule, {Wt} */
-    memcpy(W, Mi, 16 * sizeof(uint32_t));
+    libc_memcpy(W, Mi, 16 * sizeof(uint32_t));
     for (unsigned int t = 16; t <= 63; ++t) {
         W[t] = sigma1(W[t - 2]) + W[t - 7] + sigma0(W[t - 15]) + W[t - 16];
     }
 
     /* 2. Initialize the eight working variables */
-    memcpy(working_variables, Hi, sizeof(working_variables));
+    libc_memcpy(working_variables, Hi, sizeof(working_variables));
 
     /* 3. <NIST does not provide a description for this step> */
-    for (unsigned int t = 0; t <= 63; ++t) {
+    volatile unsigned int t = 0;
+    for (; t <= 63; ++t) {
         uint32_t T1 = h + SIGMA1(e) + Ch(e, f, g) + K[t] + W[t];
         uint32_t T2 = SIGMA0(a) + Maj(a, b, c);
         h = g;
@@ -273,11 +277,22 @@ void xmss_sha256_process_block(XmssNativeValue256 *const Hi, const uint32_t *con
         b = a;
         a = T1 + T2;
     }
+    volatile unsigned int expected_t = 64;
 
     /* 4. Compute the next iteration of the intermediate hash value */
-    for (unsigned int j = 0; j <= 7; ++j) {
+    volatile unsigned int j = 0;
+    for (; j <= 7; ++j) {
         Hi->data[j] += working_variables[j];
     }
+    volatile unsigned int expected_j = 8;
+
+    if (t == expected_t && j == expected_j) {
+        return_value = XMSS_OKAY;
+    }
+    if (t != expected_t || j != expected_j) {
+        return_value = XMSS_ERR_FAULT_DETECTED;
+    }
+    return return_value;
 }
 
 #ifndef DOXYGEN

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Frans van Dorsselaer
@@ -96,6 +96,22 @@
  * ```
  */
 #cmakedefine01 XMSS_ENABLE_SHAKE256_256_GENERIC
+
+/**
+ * @brief
+ * Indicates whether building a shared library without any dynamic dependencies.
+ *
+ * @details
+ * By default, when building a shared library, the C runtime library is used.
+ * This macro is defined with the value 1 if you compile the library with
+ * ```
+ * cmake -DBUILD_SHARED_LIBS=ON -DXMSS_ENABLE_FREESTANDING=ON
+ * ```
+ *
+ * @remarks
+ * Currently, this is only supported for GCC and Clang.
+ */
+#cmakedefine01 XMSS_ENABLE_FREESTANDING
 
 /**
  * @brief

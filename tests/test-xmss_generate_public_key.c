@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Pepijn Westen
@@ -22,7 +22,7 @@ int main(void)
     XmssSigningContext *context_ptr_dynamic = NULL;
 
 #if !XMSS_ENABLE_SHA256
-    const uint32_t any_supported_param_set = XMSS_PARAM_SHAKE256_10_256;
+    const XmssParameterSetOID any_supported_param_set = XMSS_PARAM_SHAKE256_10_256;
     XmssNativeValue256 expected_root = { {
         0xba62bdc3, 0x9af136a6, 0x3e66f19d, 0x3cfcda23, 0x2cf5cf48, 0x5aec1e22, 0xc35d739b, 0xdc511425,
     } };
@@ -35,7 +35,7 @@ int main(void)
         83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95
        };
 #else
-    const uint32_t any_supported_param_set = XMSS_PARAM_SHA2_10_256;
+    const XmssParameterSetOID any_supported_param_set = XMSS_PARAM_SHA2_10_256;
     XmssNativeValue256 expected_root = { {
         0x9d898033, 0xe37af48e, 0x6a116f8b, 0x15651cc2, 0x67734670, 0x07ad1937, 0x5d38c23c, 0x690c3483
     } };
@@ -115,6 +115,20 @@ int main(void)
 
     /* Check public key against signing key_context. */
     success = success && XMSS_OKAY == xmss_verify_exported_public_key(&exported_public_key, key_context);
+
+    /* Export public key from blobs. */
+    success = success && XMSS_OKAY == xmss_export_public_key_from_stored_keys(&exported_public_key, stateless_blob,
+        public_key_blob);
+    success = success && memcmp(expected_pk, (uint8_t *)&exported_public_key, sizeof(XmssPublicKey)) == 0;
+
+    /* Verify that information can be retrieved from the blobs. */
+    XmssParameterSetOID parameter_set = 0;
+    success = success && XMSS_OKAY == xmss_get_parameter_set_in_public_key(&parameter_set, public_key_blob);
+    success = success && parameter_set == any_supported_param_set;
+    parameter_set = 0;
+    success = success && XMSS_OKAY == xmss_get_parameter_set_in_exported_public_key(&parameter_set,
+        &exported_public_key);
+    success = success && parameter_set == any_supported_param_set;
 
     xmss_free_key_context(key_context);
     free(stateless_blob);

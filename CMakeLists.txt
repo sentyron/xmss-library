@@ -1,10 +1,10 @@
-# SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+# SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
 # SPDX-License-Identifier: MIT
 
 # CMake 3.22.1 is the version installed with Ubuntu 22.04.1.
 cmake_minimum_required(VERSION 3.22.1 FATAL_ERROR)
 
-project(xmss-library VERSION 2.0.0 LANGUAGES C)
+project(xmss-library VERSION 3.0.0 LANGUAGES C)
 
 # All compiler options are in a separate file
 include("cmake/compiler_options.cmake")
@@ -47,9 +47,24 @@ else()
     endif()
 endif()
 
-# When set to OFF (default), static libraries are built.
-# When set to ON, shared libraries are built.
-option(BUILD_SHARED_LIBS "Build shared libraries instead of static ones." OFF)
+# When set to OFF (default), a static library is built.
+# When set to ON, a shared library is built.
+option(BUILD_SHARED_LIBS "Build a shared library instead of a static one." OFF)
+# Allow building without any dynamic dependencies, not even a dependency on a C runtime library.
+option(XMSS_ENABLE_FREESTANDING "Build a shared library without any dynamic dependencies." OFF)
+if(XMSS_ENABLE_FREESTANDING AND NOT BUILD_SHARED_LIBS)
+    message(WARNING "XMSS_ENABLE_FREESTANDING is ON, but will not have any effect because BUILD_SHARED_LIBS is OFF.")
+    set(XMSS_ENABLE_FREESTANDING OFF)
+endif()
+if(XMSS_ENABLE_FREESTANDING AND NOT CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    message(FATAL_ERROR "XMSS_ENABLE_FREESTANDING is only supported for GCC and Clang.")
+endif()
+if(BUILD_SHARED_LIBS AND MSVC)
+    # Link the runtime statically, so the only remaining dependency will be kernel32.dll.
+    # This must be set globally, before any targets are defined.
+    # For static Windows libraries, it is up to the user of the library to decide which runtime should be used.
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
 
 # When set to ON (default), both the full library (including signing) and a verification-only library are built.
 # When set to OFF, just the verification-only library is built.
@@ -120,6 +135,9 @@ endif()
 # All our try_compile() checks use the exact same compile options as the library itself.
 get_directory_property(ACCUMULATED_COMPILE_OPTIONS COMPILE_OPTIONS)
 get_directory_property(ACCUMULATED_LINK_OPTIONS LINK_OPTIONS)
+# We need to remove any generator expressions, as they don't work for try_compile
+list(FILTER ACCUMULATED_COMPILE_OPTIONS EXCLUDE REGEX "\\$<")
+list(FILTER ACCUMULATED_LINK_OPTIONS EXCLUDE REGEX "\\$<")
 
 # Test if we can compile with various optimization pragmas. This does not necessarily mean that they *work*, but it
 # means that the compiler won't error on encountering them.

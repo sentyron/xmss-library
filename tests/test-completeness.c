@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Frans van Dorsselaer
@@ -20,9 +20,10 @@ int main(void)
     (void)xmss_error_to_description(XMSS_OKAY);
     (void)xmss_error_to_name(XMSS_OKAY);
     (void)xmss_library_get_version();
-    (void)xmss_verification_check(NULL, NULL);
+    (void)xmss_verification_check(NULL, NULL, 0);
     (void)xmss_verification_init(NULL, NULL, NULL, 0);
     (void)xmss_verification_update(NULL, NULL, 0, NULL);
+    (void)xmss_leaf_index_of_signature(NULL, NULL);
 
 #if XMSS_ENABLE_SIGNING
     (void)xmss_calculate_public_key_part(NULL, 0);
@@ -33,7 +34,7 @@ int main(void)
     (void)xmss_free_key_generation_context(NULL);
     (void)xmss_free_signing_context(NULL);
     (void)xmss_generate_private_key(NULL, NULL, NULL, NULL, XMSS_INDEX_OBFUSCATION_OFF, NULL, NULL);
-    (void)xmss_generate_public_key(NULL, NULL, NULL, NULL,XMSS_CACHE_NONE, 0, 0);
+    (void)xmss_generate_public_key(NULL, NULL, NULL, NULL, XMSS_CACHE_NONE, 0, 0);
     (void)xmss_get_caching_in_public_key(NULL, NULL, NULL);
     (void)xmss_get_signature_count(NULL, NULL, NULL);
     (void)xmss_load_private_key(NULL, NULL, NULL, NULL);
@@ -46,6 +47,10 @@ int main(void)
     (void)xmss_verify_public_key(NULL, NULL, NULL);
     (void)xmss_verify_private_key_stateless(NULL, NULL);
     (void)xmss_verify_private_key_stateful(NULL, NULL, NULL, NULL);
+    (void)xmss_get_parameter_set_in_private_key_stateless(NULL, NULL);
+    (void)xmss_get_parameter_set_in_public_key(NULL, NULL);
+    (void)xmss_get_parameter_set_in_exported_public_key(NULL, NULL);
+    (void)xmss_export_public_key_from_stored_keys(NULL, NULL, NULL);
 #endif
 
     return EXIT_SUCCESS;

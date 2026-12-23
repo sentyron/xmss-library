@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Frans van Dorsselaer
@@ -20,17 +20,16 @@
 #   error "SHA-256 uses generic interface, so SHA-256 related internal source files must not be compiled."
 #endif
 
-#include <string.h>
-
 #include "sha256_internal_xmss_hashes.h"
 
 #include "endianness.h"
+#include "libc.h"
 #include "override_sha256_internal.h"
 #include "sha256_internal_H0.h"
 #include "xmss_hashes_base.h"
 
 
-void sha256_process_message_final(XmssNativeValue256 *const native_digest, const uint8_t *message,
+XmssError sha256_process_message_final(XmssNativeValue256 *const native_digest, const uint8_t *message,
     size_t message_length, const uint64_t prefix_length)
 {
     /* See: NIST FIPS 180-4, Section 6.2
@@ -39,6 +38,8 @@ void sha256_process_message_final(XmssNativeValue256 *const native_digest, const
      *   - NIST FIPS 180-4, Section 6.2.1: SHA-256 Preprocessing
      *   - NIST FIPS 180-4, Section 6.2.2: SHA-256 Hash Computation (outer loop)
      */
+
+    volatile XmssError result = XMSS_UNINITIALIZED;
 
     /* message block i = [1..N]; initialization postponed for performance reasons */
     uint32_t Mi[TO_WORDS(SHA256_BLOCK_SIZE)];
@@ -51,7 +52,12 @@ void sha256_process_message_final(XmssNativeValue256 *const native_digest, const
     /* See NIST FIPS 180-4, Section 6.2.2, outer loop */
     for (; message_length >= SHA256_BLOCK_SIZE; message += SHA256_BLOCK_SIZE, message_length -= SHA256_BLOCK_SIZE) {
         big_endian_to_native(Mi, message, TO_WORDS(SHA256_BLOCK_SIZE));
-        xmss_sha256_process_block(native_digest, Mi);
+        result = XMSS_ERR_FAULT_DETECTED;
+        result = xmss_sha256_process_block(native_digest, Mi);
+        /* If this does not return XMSS_OKAY, a fault has already occurred. No need for redundant return. */
+        if (result != XMSS_OKAY) {
+            return XMSS_ERR_FAULT_DETECTED;
+        }
     }
 
     /* b) Next we handle the remainder (if any). */
@@ -82,24 +88,32 @@ void sha256_process_message_final(XmssNativeValue256 *const native_digest, const
     /* b.3) Add the total length; see NIST FIPS 180-4, Section 5.1.1. */
     if (t > TO_WORDS(SHA256_BLOCK_SIZE) - sizeof(uint64_t) / sizeof(uint32_t)) {
         /* The length of the message must be stored in the last 64 bits of a block, so we need another block. */
-        memset(&Mi[t], 0, (TO_WORDS(SHA256_BLOCK_SIZE) - t) * sizeof(uint32_t));
-        xmss_sha256_process_block(native_digest, Mi);
+        libc_memset(&Mi[t], 0, (TO_WORDS(SHA256_BLOCK_SIZE) - t) * sizeof(uint32_t));
+        result = XMSS_ERR_FAULT_DETECTED;
+        result = xmss_sha256_process_block(native_digest, Mi);
+        /* No double-checks because if the return value is not XMSS_OKAY, there was already a fault. */
+        if (result != XMSS_OKAY) {
+            return XMSS_ERR_FAULT_DETECTED;
+        }
         t = 0;
     }
-    memset(&Mi[t], 0, ((size_t)14 - t) * sizeof(uint32_t));
+    libc_memset(&Mi[t], 0, ((size_t)14 - t) * sizeof(uint32_t));
     /* Note that 'total' represents number of bytes, whereas SHA-256 requires number of bits. */
     Mi[14] = (uint32_t)(total >> 29);
     Mi[15] = (uint32_t)(total << 3);
-    xmss_sha256_process_block(native_digest, Mi);
+    result = XMSS_ERR_FAULT_DETECTED;
+    result = xmss_sha256_process_block(native_digest, Mi);
+    return result;
 }
 
 
-void sha256_H_msg_update(XmssHMsgCtx *const ctx, const uint8_t *const part, const size_t part_length,
-    const uint8_t *volatile *const part_verify)
+XmssError sha256_H_msg_update(XmssHMsgCtx *const ctx, const uint8_t *const part, const size_t part_length,
+    const uint8_t *volatile *const part_verify, volatile size_t *const bytes_processed)
 {
+    volatile XmssError result = XMSS_UNINITIALIZED;
     const uint8_t *volatile const volatile_part = part;
     size_t remaining_part_length = part_length;
-    size_t offset = 0;
+    volatile size_t offset = 0;
 
     /* If there is a partial block in ctx, complete it. */
     if (ctx->sha256_ctx.bytes_in_partial_block.value > 0) {
@@ -107,25 +121,40 @@ void sha256_H_msg_update(XmssHMsgCtx *const ctx, const uint8_t *const part, cons
 
         if (bytes_free_in_partial_block > part_length) {
             /* We don't have enough new data for a whole block, so we add it all to the partial block. */
-            memcpy(ctx->sha256_ctx.partial_block + ctx->sha256_ctx.bytes_in_partial_block.value, volatile_part + offset,
+            libc_memcpy(ctx->sha256_ctx.partial_block + ctx->sha256_ctx.bytes_in_partial_block.value, volatile_part + offset,
                 part_length);
             ctx->sha256_ctx.bytes_in_partial_block.value += part_length;
             if (part_verify != NULL)
             {
                 *part_verify = volatile_part;
             }
-            return;
+            if (bytes_processed != NULL) {
+                *bytes_processed = part_length;
+            }
+            return XMSS_OKAY;
         } else {
             /* Complete the partial block and update the intermediate hash in ctx. */
-            memcpy(ctx->sha256_ctx.partial_block + ctx->sha256_ctx.bytes_in_partial_block.value, volatile_part + offset,
+            libc_memcpy(ctx->sha256_ctx.partial_block + ctx->sha256_ctx.bytes_in_partial_block.value, volatile_part + offset,
                 bytes_free_in_partial_block);
             inplace_big_endian_to_native((uint32_t *)ctx->sha256_ctx.partial_block,
                 sizeof(ctx->sha256_ctx.partial_block) / sizeof(uint32_t));
-            xmss_sha256_process_block(&ctx->sha256_ctx.intermediate_hash, (uint32_t *)ctx->sha256_ctx.partial_block);
+
+            result = XMSS_ERR_FAULT_DETECTED;
+            result = xmss_sha256_process_block(&ctx->sha256_ctx.intermediate_hash,
+                (uint32_t *)ctx->sha256_ctx.partial_block);
+
+            // Checking result deferred until after the offset is updated.
+
             ctx->sha256_ctx.bytes_hashed += SHA256_BLOCK_SIZE;
             ctx->sha256_ctx.bytes_in_partial_block.value = 0;
             remaining_part_length -= bytes_free_in_partial_block;
             offset += bytes_free_in_partial_block;
+
+            /* No double-checks because if the return value is not XMSS_OKAY, there was already a fault. */
+            if (result != XMSS_OKAY) {
+                return XMSS_ERR_FAULT_DETECTED;
+            }
+            result = XMSS_ERR_FAULT_DETECTED;
         }
     }
 
@@ -134,28 +163,45 @@ void sha256_H_msg_update(XmssHMsgCtx *const ctx, const uint8_t *const part, cons
         /* The partial_block in ctx is empty right now, so let's reuse the memory. */
         uint32_t *block = (uint32_t *)ctx->sha256_ctx.partial_block;
         big_endian_to_native(block, volatile_part + offset, TO_WORDS(SHA256_BLOCK_SIZE));
-        xmss_sha256_process_block(&ctx->sha256_ctx.intermediate_hash, block);
+        result = xmss_sha256_process_block(&ctx->sha256_ctx.intermediate_hash, block);
+
+        // Checking result deferred until after the offset is updated.
+
         ctx->sha256_ctx.bytes_hashed += SHA256_BLOCK_SIZE;
         remaining_part_length -= SHA256_BLOCK_SIZE;
         offset += SHA256_BLOCK_SIZE;
+
+        /* No double-checks because if the return value is not XMSS_OKAY, there was already a fault. */
+        if (result != XMSS_OKAY) {
+            return XMSS_ERR_FAULT_DETECTED;
+        }
+        result = XMSS_ERR_FAULT_DETECTED;
     }
 
     /* Put the remainder as a partial block in ctx. */
     if (remaining_part_length > 0) {
         ctx->sha256_ctx.bytes_in_partial_block.value = remaining_part_length;
-        memcpy(ctx->sha256_ctx.partial_block, volatile_part + offset, remaining_part_length);
+        libc_memcpy(ctx->sha256_ctx.partial_block, volatile_part + offset, remaining_part_length);
+        offset += remaining_part_length;
+        if (*(volatile size_t*)&ctx->sha256_ctx.bytes_in_partial_block.value != remaining_part_length) {
+            return XMSS_ERR_FAULT_DETECTED;
+        }
     }
 
     if (part_verify != NULL)
     {
         *part_verify = volatile_part;
     }
+    if (bytes_processed != NULL) {
+        *bytes_processed = offset;
+    }
+    return XMSS_OKAY;
 }
 
 
 #if XMSS_ENABLE_SIGNING
 
-void sha256_native_digest(XmssNativeValue256 *native_digest, const uint32_t *words, size_t word_count)
+XmssError sha256_native_digest(XmssNativeValue256 *native_digest, const uint32_t *words, size_t word_count)
 {
     /* See: NIST FIPS 180-4, Section 6.2
      *
@@ -163,6 +209,8 @@ void sha256_native_digest(XmssNativeValue256 *native_digest, const uint32_t *wor
      *   - NIST FIPS 180-4, Section 6.2.1: SHA-256 Preprocessing
      *   - NIST FIPS 180-4, Section 6.2.2: SHA-256 Hash Computation
      */
+
+    volatile XmssError result = XMSS_UNINITIALIZED;
 
     /* message block i = [1..N]; initialization postponed for performance reasons */
     uint32_t Mi[TO_WORDS(SHA256_BLOCK_SIZE)];
@@ -178,12 +226,17 @@ void sha256_native_digest(XmssNativeValue256 *native_digest, const uint32_t *wor
     /* See NIST FIPS 180-4, Section 6.2.2, outer loop */
     for (; word_count >= TO_WORDS(SHA256_BLOCK_SIZE);
             words += TO_WORDS(SHA256_BLOCK_SIZE), word_count -= TO_WORDS(SHA256_BLOCK_SIZE)) {
-        xmss_sha256_process_block(native_digest, words);
+        result = XMSS_ERR_FAULT_DETECTED;
+        result = xmss_sha256_process_block(native_digest, words);
+        /* No double-checks because if the return value is not XMSS_OKAY, there was already a fault. */
+        if (result != XMSS_OKAY) {
+            return XMSS_ERR_FAULT_DETECTED;
+        }
     }
 
     /* b) Next we handle the remainder (if any). */
     t = (uint_fast8_t)(word_count);
-    memcpy(Mi, words, word_count * sizeof(uint32_t));
+    libc_memcpy(Mi, words, word_count * sizeof(uint32_t));
     Mi[t] = 0x80000000;
     ++t;
     /* We do not update words and word_count as they are no longer needed. */
@@ -191,15 +244,22 @@ void sha256_native_digest(XmssNativeValue256 *native_digest, const uint32_t *wor
     /* b.3) Add the total length; see NIST FIPS 180-4, Section 5.1.1. */
     if (t > TO_WORDS(SHA256_BLOCK_SIZE) - sizeof(uint64_t) / sizeof(uint32_t)) {
         /* The length of the message must be stored in the last 64 bits of a block, so we need another block. */
-        memset(&Mi[t], 0, (TO_WORDS(SHA256_BLOCK_SIZE) - t) * sizeof(uint32_t));
-        xmss_sha256_process_block(native_digest, Mi);
+        libc_memset(&Mi[t], 0, (TO_WORDS(SHA256_BLOCK_SIZE) - t) * sizeof(uint32_t));
+        result = XMSS_ERR_FAULT_DETECTED;
+        result = xmss_sha256_process_block(native_digest, Mi);
+        /* No double-checks because if the return value is not XMSS_OKAY, there was already a fault. */
+        if (result != XMSS_OKAY) {
+            return XMSS_ERR_FAULT_DETECTED;
+        }
         t = 0;
     }
-    memset(&Mi[t], 0, ((size_t)14 - t) * sizeof(uint32_t));
+    libc_memset(&Mi[t], 0, ((size_t)14 - t) * sizeof(uint32_t));
     /* Note that 'total' represents number of bytes, whereas SHA-256 requires number of bits. */
     Mi[14] = (uint32_t)(total >> 29);
     Mi[15] = (uint32_t)(total << 3);
-    xmss_sha256_process_block(native_digest, Mi);
+    result = XMSS_ERR_FAULT_DETECTED;
+    result = xmss_sha256_process_block(native_digest, Mi);
+    return result;
 }
 
 #endif /* XMSS_ENABLE_SIGNING */

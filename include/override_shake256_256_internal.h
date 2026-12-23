@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Frans van Dorsselaer
@@ -39,6 +39,10 @@
  * ```
  * cmake -DXMSS_SHAKE256_256=OverrideInternal
  * ```
+ *
+ * To ensure single-fault tolerance, implementations of these functions should implement their own fault detection and
+ * only return XMSS_OKAY if no faults occurred. The return value of these function is not checked redundantly to not
+ * unduly hinder performance.
  */
 
 #pragma once
@@ -68,8 +72,12 @@
  * @param[in]     offset       The offset into the 136-byte block where to start absorbing the bytes.
  * @param[in]     bytes        Input bytes.
  * @param[in]     byte_count   Length in bytes of the input.
+ *
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
-void xmss_sponge_absorb(uint64_t *A, uint_fast8_t offset, const uint8_t *bytes, uint_fast8_t byte_count);
+XmssError xmss_sponge_absorb(uint64_t *A, uint_fast8_t offset, const uint8_t *bytes, uint_fast8_t byte_count);
 
 /**
  * @brief
@@ -88,8 +96,12 @@ void xmss_sponge_absorb(uint64_t *A, uint_fast8_t offset, const uint8_t *bytes, 
  * @param[in,out] A            The state array.
  * @param[in]     words        Input words.
  * @param[in]     word_count   Length in 32-bit words of the input.
+ *
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
-void xmss_sponge_absorb_native(uint64_t *A, const uint32_t *words, uint_fast8_t word_count);
+XmssError xmss_sponge_absorb_native(uint64_t *A, const uint32_t *words, uint_fast8_t word_count);
 
 /**
  * @brief
@@ -101,8 +113,12 @@ void xmss_sponge_absorb_native(uint64_t *A, const uint32_t *words, uint_fast8_t 
  *
  * @param[out] digest   The output digest.
  * @param[in]  A        The final state array.
+ *
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
-void xmss_sponge_squeeze(XmssValue256 *digest, const uint64_t *A);
+XmssError xmss_sponge_squeeze(XmssValue256 *digest, const uint64_t *A);
 
 /**
  * @brief
@@ -114,8 +130,12 @@ void xmss_sponge_squeeze(XmssValue256 *digest, const uint64_t *A);
  *
  * @param[out] native_digest   The output digest.
  * @param[in]  A               The final state array.
+ *
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
  */
-void xmss_sponge_squeeze_native(XmssNativeValue256 *native_digest, const uint64_t *A);
+XmssError xmss_sponge_squeeze_native(XmssNativeValue256 *native_digest, const uint64_t *A);
 
 /**
  * @brief
@@ -133,7 +153,11 @@ void xmss_sponge_squeeze_native(XmssNativeValue256 *native_digest, const uint64_
  * library with valid input.
  *
  * @param[in,out] A   The state array.
+ *
+ * @retval #XMSS_OKAY               Success.
+ * @retval #XMSS_ERR_FAULT_DETECTED A bit error was detected.
+ *                                  (Note that bit errors can also cause different errors or segfaults.)
 */
-void xmss_keccak_p_1600_24(uint64_t *A);
+XmssError xmss_keccak_p_1600_24(uint64_t *A);
 
 #endif /* !XMSS_OVERRIDE_SHAKE256_256_INTERNAL_H_INCLUDED */

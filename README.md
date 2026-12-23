@@ -1,5 +1,5 @@
 <!--
-    SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+    SPDX-FileCopyrightText: 2023-2026 Sentyron B.V. (formerly known as Fox Crypto B.V.)
     SPDX-License-Identifier: MIT
 -->
 
@@ -8,13 +8,13 @@
 eXtended Merkle Signature Scheme is a post-quantum safe signature algorithm
 ([RFC](https://datatracker.ietf.org/doc/html/rfc8391)).
 
-![XMSS C Library License](https://img.shields.io/github/license/FoxCryptoNL/xmss-library?style=plastic)
-[![XMSS C Library Release](https://img.shields.io/github/v/release/FoxCryptoNL/xmss-library?style=plastic)](https://github.com/FoxCryptoNL/xmss-library/releases)
+![XMSS C Library License](https://img.shields.io/github/license/sentyron/xmss-library?style=plastic)
+[![XMSS C Library Release](https://img.shields.io/github/v/release/sentyron/xmss-library?style=plastic)](https://github.com/sentyron/xmss-library/releases)
 
 ## XMSS C Library Source Code
 
 This repository contains the source code of the XMSS C Library. For more information about the complete project, please
-visit [https://github.com/FoxCryptoNL/xmss](https://github.com/FoxCryptoNL/xmss).
+visit [https://github.com/sentyron/xmss](https://github.com/sentyron/xmss).
 
 This repository will only be updated when a new release of the XMSS C Library is published. The documentation may be
 updated more frequently. This includes the API documentation that is generated from the source code. While this means
@@ -24,18 +24,18 @@ minor edits without the need to update this repository.
 ## Issues and Security Issues
 
 Security issues regarding the implementation of the XMSS C Library should be reported via the
-[security tab](https://github.com/FoxCryptoNL/xmss-library/security) to allow for responsible disclosure.
+[security tab](https://github.com/sentyron/xmss-library/security) to allow for responsible disclosure.
 
 Other issues regarding the implementation of the algorithm can be reported in this repository's
-[issue tracker](https://github.com/FoxCryptoNL/xmss-library/issues).
+[issue tracker](https://github.com/sentyron/xmss-library/issues).
 
 Please report any issues regarding the documentation, including the API documentation in the source code, on the
-[documentation issue tracker](https://github.com/FoxCryptoNL/xmss-documentation/issues).
+[documentation issue tracker](https://github.com/sentyron/xmss-documentation/issues).
 
 ## Discussions
 
 Discussions about the implementation of the XMSS C Library can be held in the
-[library discussions](https://github.com/FoxCryptoNL/xmss-library/discussions).
+[library discussions](https://github.com/sentyron/xmss-library/discussions).
 
 ## Building the XMSS C Library
 
@@ -50,7 +50,7 @@ that you should be able to build the library right away.
 A quick-start for a Linux-based system:
 
 ```bash
-git clone https://github.com/FoxCryptoNL/xmss-library.git
+git clone https://github.com/sentyron/xmss-library.git
 cd xmss-library
 mkdir build
 cd build

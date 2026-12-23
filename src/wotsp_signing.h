@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2023 Fox Crypto B.V.
+ * SPDX-FileCopyrightText: 2023 Sentyron B.V. (formerly known as Fox Crypto B.V.)
  * SPDX-License-Identifier: MIT
  *
  * SPDX-FileContributor: Max Fillinger
@@ -42,9 +42,12 @@
  * @param[in]  secret_seed  The secret seed for PRFkeygen.
  * @param[in]  public_seed  The public seed for PRF and PRFkeygen.
  * @param[in]  ots_address  Index of the OTS key pair in the larger XMSS scheme. (Part of ADRS in the RFC.)
-*/
+ *
+ * @retval #XMSS_OKAY                The key was generated successfully.
+ * @retval #XMSS_ERR_FAULT_DETECTED  A fault was detected.
+ */
 LIBXMSS_STATIC
-void wotsp_gen_public_key(const XmssSigningContext *context, WotspPublicKey *public_key,
+XmssError wotsp_gen_public_key(const XmssSigningContext *context, WotspPublicKey *public_key,
     const XmssNativeValue256 *secret_seed, const XmssNativeValue256 *public_seed, uint32_t ots_address);
 
 /**
@@ -65,8 +68,8 @@ void wotsp_gen_public_key(const XmssSigningContext *context, WotspPublicKey *pub
  * @param[in]  public_seed  The public seed for PRF and PRFkeygen.
  * @param[in]  ots_address  Index of the OTS key pair in the larger XMSS scheme. (Part of ADRS in the RFC.)
  *
- * @retval XMSS_OKAY                The message was signed successfully.
- * @retval XMSS_ERR_FAULT_DETECTED  A fault was detected.
+ * @retval #XMSS_OKAY                The message was signed successfully.
+ * @retval #XMSS_ERR_FAULT_DETECTED  A fault was detected.
  */
 LIBXMSS_STATIC
 XmssError wotsp_sign(const XmssSigningContext *context, WotspSignature *signature,
